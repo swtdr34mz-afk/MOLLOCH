@@ -1,6 +1,6 @@
-# MOLLOCH - Stand 28.12.2026
+# MOLLOCH - Stand 30.12.2026
 
-Ambient-E-Gitarre in C-Standard mit leichtem Drive, Look Film noir. 1.0 vom 28.12.2026; 1.1 (Fingervibrato auf dem Rad, Tremolo wie im Amp, PR #2) am selben Tag abgenommen und freigegeben. 1.2 (HOLD, PR #3) ebenso. Homepage-Karte, Manual und Discord-Post haengen am Release.
+Ambient-E-Gitarre in C-Standard mit leichtem Drive, Look Film noir. 1.0 vom 28.12.2026; 1.1 (Fingervibrato auf dem Rad, Tremolo wie im Amp, PR #2) am selben Tag abgenommen und freigegeben. 1.2 (HOLD, PR #3) ebenso. 1.3 (tote Toene, SLIDE ueber Akkorden, Slides klingen aus, TONE am Drive, klare Akkorde, PR #4) am 30.12.2026 freigegeben. Homepage-Karte, Manual und Discord-Post haengen am Release.
 
 ## Offen
 - Markenregister zum Namen nicht geprueft (nur Websuche: kein Plugin, Amp oder Pedal gefunden).
