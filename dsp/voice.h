@@ -268,14 +268,15 @@ struct Guitarist {
             if (w.fadeK > 0) { w.fade -= w.fadeK; if (w.fade <= 0) { w.on = false; continue; } }
             y *= w.g * w.fade * w.fade; if (w.palm) y = (std::tanh(1.6f * y + .18f) - .1781f) * .82f;      /* the pick hits the pickup harder than an open string */
             w.level += (std::abs(y) - w.level) * .0012f; if (w.age < 12000) w.top = std::max(w.top, w.level); w.age++; if (w.age > 4800 && (w.eL < 1e-5f || w.level < 1.2e-5f)) { w.on = false; continue; }
-            if ((w.age & 31) == 0 && &w == &now(s) && w.pan != panTo[s]) { w.pan += (panTo[s] - w.pan) * .10f; if (std::fabs(panTo[s] - w.pan) < .004f) w.pan = panTo[s]; side(w); } L += y * w.gl; R += y * w.gr;
+            if ((w.age & 31) == 0 && &w == &now(s) && w.pan != panTo[s]) { w.pan += (panTo[s] - w.pan) * .10f; if (std::fabs(panTo[s] - w.pan) < .004f) w.pan = panTo[s]; side(w); } one[s] += y; L += y * w.gl; R += y * w.gr;
         }
     }
+    float one[NS] = {}, besides = 0;      /* each string alone; and what is no string: knocks, squeaks */
     void tick(float &L, float &R)
     {
         rock(); for (int c = 0; c < 17; c++) bendNow[c] += (bend[c] - bendNow[c]) * .004f; for (int s = 0; s < NS; s++) if (later[s].wait > 0 && --later[s].wait == 0) if (Voice &w = now(s); w.on && w.fadeK == 0) { const Later l = later[s]; if (!slide(s, l.note, l.seconds)) step(s, l.note, l.seconds); }
-        float y = struckDead(); L = R = 0; for (int s = 0; s < NS; s++) if (v[s][0].on || v[s][1].on) string(s, L, R);
-        if (squeak > 1e-6f) { const float n = r.b() * .12f; y += sqF.p(n) * squeak; squeak *= sqK; } L += y; R += y;
+        float y = struckDead(); L = R = 0; for (int s = 0; s < NS; s++) { one[s] = 0; if (v[s][0].on || v[s][1].on) string(s, L, R); }
+        if (squeak > 1e-6f) { const float n = r.b() * .12f; y += sqF.p(n) * squeak; squeak *= sqK; } besides = y; L += y; R += y;
     }
 };
 }

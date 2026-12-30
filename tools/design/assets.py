@@ -37,13 +37,14 @@ for t,a,b,row in GROUPS:
     x0,x1=KX[a]-50,KX[b]+50; m=(x0+x1)/2; w=put(print_,m,TIT[row],t,13.5,3.4)/2+13; d=ImageDraw.Draw(print_)
     if t=='TREMOLO': put(print_,x0+18,TIT[row],'SYNC',11.5,1.2,'l'); put(print_,x1-18,TIT[row],'MONO',11.5,1.2,'r'); x0+=62; x1-=66
     if t=='DELAY': x1-=40
+    if t=='AMP': x0+=8      # (beside it stands TONE)
     [d.rectangle([p*k,(TIT[row]-.5)*k,q*k,(TIT[row]+.5)*k],fill=135) for p,q in ((x0,m-w),(m+w,x1)) if q-p>4]
 for i,t in enumerate(NAMES): x,y=U(KX[i%8],KY[i//8],PZ); a,b=P(x,y,PZ+CAPH); put(cap,a,b,t,12.6,.35,'m',47)
 for (x,y),t in zip(GKN,('VOLUME','TONE','MUTE')): a,b=G_(x,y,.096+.386); put(cap,a,b,t,10.6,.3,'m',33)
 LOW=('OPEN','MUTE','NECK','BRIDGE','DEAD','SLIDE','RING','STOP','DOWN','UP','KNOCK','SCRATCH'); KEYS=('C0','C#0','D0','D#0','E0','F0','F#0','G0','G#0','A0','A#0','B0')
 for i in range(12): x,_=U(FX0+FIELD*(i+.5),sum(STRIP)/2,SZ); y=U(0,sum(STRIP)/2,SZ)[1]; a,b=P(x,y,SZ+.02); put(keyp,a,b-6.0,LOW[i],15.5,1.1,'m',92); put(keyp,a,b+10.6,KEYS[i],11,.7)
 for y,t in zip(LAMPY,('DOUBLE','SOLO','MPE','SPREAD','LOW KEYS')): put(print_,1281,y,t,15.,1.2,'l')
-HOLD=(1386,860); put(print_,HOLD[0]+19,HOLD[1],'HOLD',15.,1.2,'l')
+FAD=eval(re.search(r'\bFAD=(\([^)]*\))',src)[1]); put(print_,FAD[0]+.5,FAD[1]-19,'TONE',11.5,.9); HOLD=(1386,860); put(print_,HOLD[0]+19,HOLD[1],'HOLD',15.,1.2,'l')
 tag=Image.open(H_+'/../../res/swtdr34mz-tag.png').convert('RGBA').split()[3]; w=int(190*k); tag=tag.resize((w,int(tag.height*w/tag.width)),Image.LANCZOS); print_.paste(tag,(int(1346*k-w/2),int(908*k-tag.height/2)))
 print_,keyp,cap=down(print_),down(keyp),down(cap)
 GT=np.clip(load('gtr')[...,3:],0,1) if os.path.exists(D+'/gtr.exr') else None; INK=np.zeros((H,W,3),'f4')+np.array([.0115,.0100,.0080],'f4'); iy,ix=np.mgrid[0:H,0:W]; INK[(np.abs(ix/K-296)<34)&(np.abs(iy/K-383)<14)]=(.190,.112,.022)      # VOLUME is written in gold
@@ -59,11 +60,17 @@ def behind(i=0):
     z=np.zeros((H,W,3),'f4'); a,b=slice(round(SY0*K),round((SY0+SH)*K)),slice(round(SX0*K),W); d=cv2.resize(smoke[i],(b.stop-b.start,a.stop-a.start),interpolation=cv2.INTER_CUBIC); z[a,b]=np.clip(d,0,1.2)[...,None]*light(yy[a,b]/K,xx[a,b]/K); return z*.34
 def onemore(z):      # HOLD came later than the scene: its lamp is the one of LOW KEYS once more, on the same leather
     r=15; a=[slice(round((v-r)*K),round((v+r)*K)) for v in (860,1262,HOLD[1],HOLD[0])]; y,x=np.mgrid[-1:1:(a[0].stop-a[0].start)*1j,-1:1:(a[1].stop-a[1].start)*1j]; m=(1-Q.st(.62,.98,np.hypot(x,y)))[...,None].astype('f4'); z=z.copy(); z[a[2],a[3]]=z[a[2],a[3]]*(1-m)+z[a[0],a[1]]*m; return z
-def picture(n,lit): z=write(onemore(load(n)[...,:3]),lit); return z,bloom(z)
+FDX,FDY,FDW,FDH=0,806,70,136      # the fader came later as well, rendered on its own: scene.py DIR 200 192 dark|lit|cap|caplit 0 806 70 136 _f, with the same light
+def fader(z,n):
+    a=load(n+'_f')[...,:3]; h,w=a.shape[:2]; y,x=round(FDY*K),round(FDX*K); Y,X=np.mgrid[0:h,0:w]; m=np.clip(np.minimum(np.minimum(Y,h-1-Y)/(5*K),(46.5*K-X)/(2*K)),0,1)[...,None]; m=m*m*(3-2*m); z=z.copy(); z[y:y+h,x:x+w]=z[y:y+h,x:x+w]*(1-m)+a*m; return z
+def picture(n,lit): z=write(fader(onemore(load(n)[...,:3]),n),lit); return z,bloom(z)
 if __name__=='__main__':
     z,bl=picture('dark',False); g=np.clip(1-load('mask')[...,3:],0,1); bare=show(z,bl,vig)+grain; save(bare,'panel.jpg'); save(g[:round(SH*K),:,0],'ground.png')
     l,b2=picture('lit',True); save(show(l,b2,vig)+grain,'lit.jpg')
-    n=len(smoke); at=np.zeros((8*291,12*530),'f4')
+    b=(slice(round(FDY*K),round((FDY+FDH)*K)),slice(round(FDX*K),round((FDX+FDW)*K)))      # the cap of the fader: left at rest, right with the embers under it; its own shadow is drawn by the plugin
+    cp=[]
+    for n_ in ('cap','caplit'): q=load(n_+'_f'); al=q[...,3:]; c=show(q[...,:3]/np.maximum(al,1e-3),0*q[...,:3],vig[b])+grain[b]; cp.append(np.dstack([np.clip(c,0,1),al]))
+    i=np.argwhere(cp[0][...,3]>.004); (y0,x0),(y1,x1)=i.min(0)-1,i.max(0)+2; save(np.concatenate([c[y0:y1,x0:x1] for c in cp],1),'fader.png'); FC=(FDX+x0/K,FDY+y0/K,(x1-x0)/K,(y1-y0)/K); n=len(smoke); at=np.zeros((8*291,12*530),'f4')
     for i in range(n): at[(i//12)*291:(i//12)*291+291,(i%12)*530:(i%12)*530+530]=smoke[i]
     save(np.clip(at/1.1,0,1)**.75,'smoke.jpg',80); yy_,xx_=np.mgrid[0:146,0:265].astype('f4'); Y,X=yy_*4+2,xx_*4+2+SX0; c=grade(light(Y,X).astype('f4'))*(1-.46*Q.st(.40,.95,np.sqrt((X/1500-.5)**2*1.1+(Y/960-.5)**2*1.05)*1.35)[...,None]); save(np.clip(c,0,1)**.5,'smokelight.png')      # (already graded and darker towards the edges, the plugin only lays it over the wall)
     SEL=(302,442,92,84); b=tuple(slice(round(u*K),round((u+v)*K)) for u,v in ((SEL[1],SEL[3]),(SEL[0],SEL[2])))
@@ -79,6 +86,7 @@ constexpr At KNOB[16] = %s;      /* the middle of the ring */
 constexpr At SKIRT[16] = %s;      /* the middle of the skirt: around it the pointer turns */
 constexpr At GKNOB[3] = %s, GCAP[3] = %s;      /* on the guitar: the skirt, the cap */
 constexpr At BLOCK[12] = %s; constexpr At FRAME[5] = %s; constexpr At MINI[2] = %s; constexpr float STEP0 = %s, STEPX = 21, STEPY = %s;
+constexpr float FADX = %s, FADTOP = %s, FADLOW = %s, FCAPX = %s, FCAPY = %s, FCAPW = %s, FCAPH = %s;      /* the fader: where its coil stands; its cap in the middle of the way */
 }
-'''%(row([(KX[i%8],KY[i//8]) for i in range(16)]),row([P(*U(KX[i%8],KY[i//8],PZ),PZ+.14) for i in range(16)]),row([G_(x,y,.105) for x,y in GKN]),row([G_(x,y,.096+.386) for x,y in GKN]),row(fields),row([(791+119*i,499) for i in range(5)]),row(MINI),f2(806),f2(449)))
+'''%(row([(KX[i%8],KY[i//8]) for i in range(16)]),row([P(*U(KX[i%8],KY[i//8],PZ),PZ+.14) for i in range(16)]),row([G_(x,y,.105) for x,y in GKN]),row([G_(x,y,.096+.386) for x,y in GKN]),row(fields),row([(791+119*i,499) for i in range(5)]),row(MINI),f2(806),f2(449),f2(FAD[0]),f2(FAD[1]),f2(FAD[2]),*['%.2ff'%v for v in FC]))
     print({n:os.path.getsize(OUT+'/'+n)//1000 for n in sorted(os.listdir(OUT))})

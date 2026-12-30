@@ -1,18 +1,19 @@
 """The panel: a grey guitar on the floor of a cheap room, at night. Light comes through a blind and a wet window; a name of steel on the wall, its two O are valves that glow; a strip of film; below it twelve keys of bakelite and the front of the amp, a sheet of black shrink paint with the knobs.
-   python3 scene.py OUTDIR PERCENT SAMPLES WHAT [x y w h [suffix]]      WHAT: mask (alpha 0 where the bare wall is), gtr (alpha 1 only where the guitar is: it alone keeps its colours), dark (at rest), lit (everything alight), dry (dark, without the light from the window), sel0..sel4 (dark, the pickup switch neck .. bridge)
+   python3 scene.py OUTDIR PERCENT SAMPLES WHAT [x y w h [suffix]]      WHAT: mask (alpha 0 where the bare wall is), gtr (alpha 1 only where the guitar is: it alone keeps its colours), dark (at rest), lit (everything alight), dry (dark, without the light from the window), sel0..sel4 (dark, the pickup switch neck .. bridge), cap, caplit (only the cap of the fader, in the middle of its way)
    1 unit = 100 panel units, camera high above, tilted a little. The guitar has a drawing of its own: model points, 100 = 1 unit of its own, 1 point = .8 panel units (G)."""
 import sys,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from kit import *
 from mathutils import Vector
 from scipy.interpolate import splprep,splev
 from scipy.ndimage import distance_transform_edt,gaussian_filter,map_coordinates
-out,pct,spp,what=sys.argv[1],int(sys.argv[2]),int(sys.argv[3]),sys.argv[4]; os.makedirs(out,exist_ok=True); EM=1. if 'lit' in what else 0.; DRY=what=='dry'; SEL=int(what[3:]) if what.startswith('sel') else 4; fine=pct>70; rnd=random.Random(4); R_=np.random.default_rng(4)
+out,pct,spp,what=sys.argv[1],int(sys.argv[2]),int(sys.argv[3]),sys.argv[4]; os.makedirs(out,exist_ok=True); CAP_ONLY=what.startswith('cap'); EM=1. if 'lit' in what else 0.; DRY=what=='dry'; SEL=int(what[3:]) if what.startswith('sel') else 4; fine=pct>70; rnd=random.Random(4); R_=np.random.default_rng(4)
 lin=lambda h:tuple((lambda c:c/12.92 if c<=.04045 else ((c+.055)/1.055)**2.4)(int(h[i:i+2],16)/255) for i in(0,2,4))
 # ---------------------------------------------------------------- places, also read by assets.py and the plugin (src/Places.h)
 KX=[100+146*i for i in range(8)]; KY=(728,878); SKIRT=.375; CAP=.300; COIL=.462; PZ=.36; SZ=.46
 STRIP=(586,640); FIELD=122.4; FX0=15.6; TOP=(12,648,1488,952)
 FILM=(438,560); FRAMES=[(791+119*i,499) for i in range(5)]; FRW=(104,70); FZ=-.66; STEPS=[806+21*i for i in range(32)]; STY=449; MENUS=((1407,480),(1407,518)); MEW=(132,29)
 DISP=(1346,698,212,42); LAMPS=[(1262,y) for y in (744,773,802,831,860)]; MINI=[(785,662),(1167,662)]
+FAD=(30,833,911)      # the tone of the drive: a straight coil, x, from y to y
 GKN=[(473,627),(410,729),(337,804)]
 WZ=-1.60; TZ=-1.10; NAME=(944,34,538,150); EYES=[]
 EMB=(1.,.165,.018); EMBH=(1.,.36,.080); EMBD=(.030,.0060,.0022)      # the one colour: embers, their heart, embers gone out
@@ -242,6 +243,16 @@ def dial(k,px,py):
     n=54; q=np.linspace(0,1,n*(14 if fine else 9)); th=t0+.035+(t1-t0-.07)*q; w=.0215; ph=2*pi*n*q; rr=COIL+w*np.cos(ph); z=.020+w*.9*np.sin(ph); c_=np.clip(np.minimum(q,1-q)/.03,0,1); tube(np.stack([rr*np.sin(th),rr*np.cos(th),z],-1),.0070 if fine else .0085,COILM,'coil',n=6,par=e,co=np.repeat((.35+.65*c_)[:,None]*(.72+.28*np.sin(ph))[:,None]**2,6,1))
     turn([(SKIRT+.018,.0004),(SKIRT-.03,.001)],VOID,0,0,.004,72,e); R=SKIRT/1.02; m=bake('kb%d'%k,k+1); gknob(0,0,.010,R,m,e,48,.80,.86,.86); h=.010+.86*.424; IV=plastic('iv%d'%k,lin(('b7ae94','b0a486','bbb39b','a99b79')[k%4]),lin(('8c8062','7d6f50','978b6d','6f6143')[k%4]),(.22,.40),.35,.10,(.65,.9,.7,1.)[k%4],2.+rnd.random()); turn([(CAP*1.05,-.05),(CAP*1.05,.004),(CAP*1.03,.018),(CAP*.985,.024),(CAP*.955,.016),(CAP*.945,-.02)],CHROME,0,0,h,96,e); turn([(CAP*.95,-.012),(CAP*.80,-.011)],VOID,0,0,h,64,e); turn([(CAP*.905,-.02),(CAP*.905,.004),(CAP*.88,.014),(CAP*.80,.020),(CAP*.5,.026),(.002,.028)],IV,0,0,h,96,e,(rnd.uniform(-.004,.004),rnd.uniform(-.004,.004),rnd.uniform(0,6)))
 for k in range(16): dial(k,KX[k%8],KY[k//8])
+def fader():      # the same coil, pulled straight; on it a cap of bakelite with a line of ivory
+    x,y=U(FAD[0],(FAD[1]+FAD[2])/2,PZ); L=U(FAD[0],FAD[1],PZ)[1]-y; e=bpy.data.objects.new('dial16',None); s.collection.objects.link(e); e.location=(x,y,PZ); e.rotation_euler=(0,0,-math.atan2(U(FAD[0],FAD[1],PZ)[0]-U(FAD[0],FAD[2],PZ)[0],2*L)); w=.046;      # (upright for the eye above it)
+    V=np.array([(w*math.cos(a),L+w*math.sin(a)) for a in np.linspace(0,pi,18)]+[(w*math.cos(a),-L+w*math.sin(a)) for a in np.linspace(pi,2*pi,18)]); o=flat([V],.010,.002,TRO,'trough',e,2); o.location=(0,0,.001); tube(np.column_stack([V,np.full(len(V),.010)]),.0125,CHROMEW,'lip',True,10,e)
+    n=22; q=np.linspace(0,1,n*(14 if fine else 9)); a=.0215; ph=2*pi*n*q; c_=np.clip(np.minimum(q,1-q)/.05,0,1); tube(np.stack([a*np.cos(ph),(2*q-1)*(L-.004),.020+a*.9*np.sin(ph)],-1),.0070 if fine else .0085,COILM,'coil',n=6,par=e,co=np.repeat((.35+.65*c_)[:,None]*(.72+.28*np.sin(ph))[:,None]**2,6,1))
+    if not CAP_ONLY: return
+    m=M('kbf'); q=m.noise(5.,det=8,ro=.66); m.set(Base_Color=m.mix(m.rng(q,.35,.7),(.0125,.0115,.0112),(.0260,.0210,.0190)),Roughness=m.rng(q,.3,.7,.16,.36),Coat_Weight=.4,Coat_Roughness=.10); IV=plastic('ivf',lin('b7ae94'),lin('8c8062'),(.22,.40),.35,.10,.8,2.3); c=bpy.data.objects.new('dialcap',None); s.collection.objects.link(c); c.location=(x,y,PZ)
+    box(0,0,.095,.215,.135,.13,m.m,.016,par=c)
+    for i in (-1,1): [box(0,i*(.030+.022*j),.160+.004*j,.198,.013,.020,m.m,.005,par=c) for j in range(2)]      # ribs for the finger, a hollow between
+    box(0,0,.158,.200,.016,.010,IV.m,.003,par=c)
+fader()
 GLASS=M('smoked'); GLASS.set(Base_Color=(.0022,.0021,.0021),Roughness=.05,Coat_Weight=1.,Coat_Roughness=.02)
 def window(cx,cy,w,h,z,rim=.05): x,y=U(cx,cy,z); w,h=w/200,h/200; o=flat([rrect(-w-rim,-h-rim,w+rim,h+rim,.09),rrect(-w,-h,w,h,.05)[::-1]],.07,.018,CHROMEW,'frame'); o.location=(x,y,z+.012); o=flat([rrect(-w-.02,-h-.02,w+.02,h+.02,.06)],.03,.004,GLASS,'glasspane'); o.location=(x,y,z)
 window(*DISP,PZ+.01,.05)
@@ -269,6 +280,7 @@ def of_guitar(o):
         if o is GU: return True
         o=o.parent
     return False
+if CAP_ONLY: [setattr(o,'visible_camera',False) for o in s.objects if o.type=='MESH' and not (o.parent and o.parent.name=='dialcap')]
 if what=='gtr': [setattr(o,'is_holdout',True) for o in s.objects if o.type=='MESH' and not of_guitar(o)]
 if what=='mask': [setattr(o,'is_holdout',True) for o in s.objects if o.name.split('.')[0]=='wall']
 room(); world((.030,.036,.042),.35)

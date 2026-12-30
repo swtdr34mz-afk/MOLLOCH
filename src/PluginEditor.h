@@ -27,9 +27,9 @@ public:
     void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &) override;
     void mouseEnter(const juce::MouseEvent &) override;
     void mouseExit(const juce::MouseEvent &) override;
-    const int param; const float k; const int at; float drawn = -1;      /* k: its size, 1 below, less on the guitar; at: which one */
+    const int param; const float k; const int at; float drawn = -1;      /* k: its size, 1 below, less on the guitar, 2: the fader; at: which one */
 private:
-    void ember(juce::Graphics &, float v); Panel &panel; float start = 0; bool open = false; juce::Image glow; float glowFor = -1; const void *glowOf = nullptr;
+    void ember(juce::Graphics &, float v); void slider(juce::Graphics &, float v); Panel &panel; float start = 0; bool open = false; juce::Image glow; float glowFor = -1; const void *glowOf = nullptr;
 };
 class Pad : public juce::Component        /* a key or a picture of the film, lit from within */
 {
@@ -108,10 +108,11 @@ public:
     GuitarProcessor &proc; juce::Typeface::Ptr face;
     juce::OwnedArray<Control> controls; juce::OwnedArray<Pad> pads; juce::OwnedArray<Lamp> lamps; juce::OwnedArray<Words> words; Stage stage; Steps steps;
     Coffee kofi; Help help { "molloch" };
-    enum { BLOCK = 0, FRAME = 12, STEP = 17, LAMP = 49, DIAL = 57, PIECES = 73 };
-    struct Look { juce::Image dark, piece[PIECES], coil[PIECES - DIAL]; std::vector<float> turn, far; double px = 0; int made = 0; };      /* coil: the lit ring as pixels; turn, far: where each of them lies on it */
+    enum { BLOCK = 0, FRAME = 12, STEP = 17, LAMP = 49, DIAL = 57, RAIL = 73, PIECES = 74 };
+    struct Look { juce::Image dark, piece[PIECES], coil[RAIL - DIAL], rail; std::vector<float> turn, far; double px = 0; int made = 0; };      /* coil: the lit ring as pixels; turn, far: where each of them lies on it */
     static juce::Rectangle<int> place(int piece);      /* what is cut out of the lit picture */
     void shine(juce::Graphics &, const juce::Component &, int piece, float opacity) const;
+    juce::Image cap[2];      /* of the fader: at rest, with the embers under it */
     const Look &look() const { return zoomed && closer.px > 0 ? closer : plain; }
 private:
     void make(Look &, double s, bool guitar); Look plain, closer; bool zoomed = false;

@@ -27,6 +27,7 @@ static const swtd::TipText kTips[] = {
     { "SYNC", u8"The tremolo runs in time with the song." },
     { "MONO", u8"On: the tremolo gets louder and quieter in the middle, as an amp does it. Off: it wanders from side to side." },
     { "DRIVE", u8"From clean to rough: a drive pedal in front of the amp. The first third brings it in, in the middle chords hang on and sing, up there it growls." },
+    { "DRIVE TONE", u8"From dark and warm (down) to bright and biting (up): the tone of the drive alone, not of the amp. The middle changes nothing, and without DRIVE it does nothing." },
     { "BASS", u8"The amp's low end. The middle changes nothing." },
     { "MIDDLE", u8"The amp's middle. The middle changes nothing." },
     { "TREBLE", u8"The amp's top. The middle changes nothing." },

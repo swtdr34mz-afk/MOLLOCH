@@ -18,6 +18,9 @@ Ambient-E-Gitarre in C-Standard mit leichtem Drive, Look Film noir. 1.0 vom 28.1
 - HOLD (Lampe rechts, auch Pedal und F#0): ein Muster laeuft nach dem Loslassen weiter; die naechste neue Taste macht den neuen Akkord aus allem, was in dem Moment gedrueckt ist (`Band::keep`, `Key::in`). Finger, die den alten Akkord bis 160 ms zu spaet verlassen, nehmen ihn mit. Stoppt der Song, stoppt HOLD. Nicht im Klang gespeichert, nur im Projekt.
 - Die HOLD-Lampe steht nicht in `scene.py`: `assets.py` setzt sie aus der von LOW KEYS ein (`onemore`).
 - Nichts wandert von selbst zwischen links und rechts (der Hall haelt beide Seiten gleich laut).
+- TONE neben DRIVE (`SHADE`, id `drivetone`, `Shade` in board.h) faerbt nur den Drive, Mitte = aus, ohne Drive wirkungslos. Fader = gerade Gluehspule (`fader()` in scene.py, `RAIL` und `Control::slider`); ein Ring um DRIVE wurde verworfen.
+- Akkorde mit viel Drive: ab DRIVE-Mitte laeuft ein Anteil jeder Saite durch ein eigenes Pedal (`Band::alone`, `SHARE` .7), sonst kaempfen die Saiten in den oberen Mitten. DRIVE bis zur Mitte und einzelne Toene unveraendert.
+- Slide-Aufnahmen: `lift()` in bank.py schneidet, wo der Finger die Saite verlaesst, `goes_on()` laesst sie mit dem Ausklang derselben Saite weiterklingen. Test in ml_test.
 - DRIVE in der Mitte = seine eigene Einstellung (an seinen Aufnahmen mit Drive eingemessen, im Mittel 1 bis 2 dB je Terz daneben), links cleaner, rechts dreckiger.
 - Fremde Dateien (Amps, Boxen, Klaenge) gehoeren nie ins Repo. In oeffentlichen Texten steht nichts zum Aufnahmeweg, und es wird kein bestimmter Amp behauptet.
 - Farben: Raum schwarz-weiss, einzige Leuchtfarbe Glut, nur die Gitarre behaelt ihre Farben (Charcoal Frost, Schlagbrett leicht creme).
