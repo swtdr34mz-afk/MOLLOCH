@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- [minor] Dead notes are gone: on the neck pickup two soft strokes (A and G#, and the notes beside them) broke off after a moment, as if they were muted. They ring now
 
 ## 1.2
 - HOLD: a pattern goes on when you let go of the keys, until you strike the next chord. A key you still hold stays in it

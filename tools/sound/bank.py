@@ -17,7 +17,9 @@ def pitch(y,lo,hi):
 def begins(m,gap,lo):
     b=480; e=db(np.sqrt((m[:len(m)//b*b].reshape(-1,b)**2).mean(1))); on=[]
     for i in range(5,len(e)-5):
-        if e[i]>lo and e[i]-e[max(0,i-12):i-1].min()>14 and (not on or i-on[-1]>gap*100): on.append(i)
+        if e[i]>lo and e[i]-e[max(0,i-12):i-1].min()>14:
+            if not on or i-on[-1]>gap*100: on.append(i)
+            elif i-on[-1]>40 and e[on[-1]:on[-1]+12].max()-e[on[-1]+30:on[-1]+40].mean()>18 and gap>2: on[-1]=i      # what was there before was only a knock: it did not ring. The stroke comes after it
     return [(i*b,float(e[i:i+12].max())) for i in on]
 def like(y,o):      # how well each fret explains the partials
     N=1<<18; S=abs(np.fft.rfft(y*np.hanning(len(y)),N)); out=[]
@@ -163,6 +165,8 @@ for r in rows:
     else:      # one recording serves for every way that ends where it ends: it is entered shortly before the fret where that way begins
         M=r['marks']; D=[LEAD if i==0 else min(LEAD,M[i]-M[i-1]-48) for i in range(len(M))]; [out.append((r['note'],r['str'],r['kind']<<1,r['rr'],at+M[i]-D[i],len(y)-M[i]+D[i],M[-1]-M[i]+D[i],len(M)-i,r['cent'],p/.92)) for i in range(len(M))]
     pcm+=[(y/p*.92).astype('f4'),np.zeros(128,'f4')]; at+=len(y)+128
+for r in rows:      # a stroke that does not ring is a knock that was taken for one
+    if r['kind']<2: q=r['y']; assert len(q)>1.5*SR and db(rms(q[int(.03*SR):int(.13*SR)]))-db(rms(q[int(.30*SR):int(.40*SR)]))<10,('does not ring',r['kind'],r['str'],r['note'],r['soft'])
 os.makedirs('res/tones',exist_ok=True); a=np.concatenate(pcm+[np.zeros(4096,'f4')]); a.tofile('/tmp/s.f32')
 subprocess.run(['ffmpeg','-v','error','-y','-f','f32le','-ar','48000','-ac','1','-i','/tmp/s.f32','-c:a','libvorbis','-q:a','6','-map_metadata','-1','-fflags','+bitexact','-flags:a','+bitexact','res/tones/strokes.ogg'],check=True)
 with open('res/tones/bank.bin','wb') as h:
