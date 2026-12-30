@@ -31,3 +31,4 @@ Ambient-E-Gitarre in C-Standard mit leichtem Drive, Look Film noir. 1.0 vom 28.1
 ## Test
 - `cmake -B build-t -G Ninja -DCMAKE_BUILD_TYPE=Release -DML_TOOLS=ON -DML_FORMATS=VST3`, Ziel `ml_test`, `xvfb-run ml_test shots` (Klang, Tasten, Bilder). `tools/engine_test.cpp BANK.bin STROKES.s16` nur die Engine.
 - Stand: alles gruen. In einer echten DAW noch nicht geprueft.
+- SLIDE ueber gehaltenem Klang (`stays()`, `lineKey`, `SPLIT` in `dsp/band.h`, `split()` in `dsp/voice.h`): Was Pedal, F#0 oder ein gegriffener Akkord haelt, klingt weiter; der Slide laeuft als Kopie auf eigener Saite, und nur er wandert. Ohne Pedal rutscht ein einzelner Ton wie bisher. LUFTGITARRE hat noch die alte Logik. Beim Release den SLIDE-Text im Manual (Homepage) mitziehen.

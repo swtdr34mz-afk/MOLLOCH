@@ -2,6 +2,7 @@
 
 ## Unreleased
 - [minor] Dead notes are gone: on the neck pickup two soft strokes (A and G#, and the notes beside them) broke off after a moment, as if they were muted. They ring now
+- [minor] SLIDE over a chord: what the sustain pedal, F#0 or your hand holds rings on when a finger slides out of it. Before, the slide took a note away from the chord. The slide goes on alone, on its own string
 
 ## 1.2
 - HOLD: a pattern goes on when you let go of the keys, until you strike the next chord. A key you still hold stays in it

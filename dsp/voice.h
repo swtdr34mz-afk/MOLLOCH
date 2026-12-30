@@ -151,6 +151,11 @@ struct Guitarist {
         if (n > real && !now(str).mute) { const double t = std::max(.006, seconds - std::max(.4 * seconds, .026 + .0155 * (real - 1))); later[str] = { std::max(1, (int)(t * SR)), note, std::max(.026, seconds - t) }; return step(str, note - std::copysign((double)real, far), t); }
         return slide(str, note, seconds) || step(str, note, seconds);
     }
+    /* a finger slides out of a note that goes on ringing: the note sounds on another string as well, and there it slides away */
+    bool split(int from, int to)
+    {
+        if (from == to) return false; const Voice &o = now(from); if (!o.on || o.fadeK > 0 || o.s == nullptr) return false; if (Voice &w = now(to); w.on && w.fadeK == 0) w.fadeK = (float)(1 / (.0035 * SR)); cur[to] ^= 1; Voice &w = now(to); w = o; w.env = 0; w.envK = (float)(1 / (.010 * SR)); w.fin = 0; w.sh = 0; w.pan = panTo[to]; side(w); later[to].wait = 0; return true;
+    }
     /* another recording takes over in the middle of the note, as loud as it and in step with it. from: where in it (samples), at: the pitch that sounds, lead: how much later it may begin */
     Voice &takeOver(int str, const Stroke *b, double from, double at, double note, double fade)
     {
