@@ -9,7 +9,7 @@
 #include "SwtdTuning.h"
 
 namespace mlp {
-enum Param { ART, PICKUP, VOL, TONE, MUTE, FRET, NOISE, VIB, HUMAN, SWING, RATE, DEPTH, WAVE, DRIVE, BASS, MID, TREBLE, REPEATS, DELAY, DECAY, HALL, PATTERN, SLOT, S1, S2, S3, S4, SHAPE, SPEED, ECHO, SYNC, MONO, TWICE, SOLO, MPE, SPREAD, SLIDE, LOWKEYS, HOLD, NPARAM };
+enum Param { ART, PICKUP, VOL, TONE, MUTE, FRET, NOISE, VIB, HUMAN, SWING, RATE, DEPTH, WAVE, DRIVE, BASS, MID, TREBLE, REPEATS, DELAY, DECAY, HALL, PATTERN, SLOT, S1, S2, S3, S4, SHAPE, SPEED, ECHO, SYNC, MONO, TWICE, SOLO, MPE, SPREAD, SLIDE, LOWKEYS, HOLD, SHADE, NPARAM };
 /* note values: the delay's, and one sway of the tremolo with SYNC; in beats */
 struct Beat { const char *name; float beats; };
 inline constexpr Beat ECHOES[] = { { "1/1", 4 }, { "1/2 D", 3 }, { "1/2", 2 }, { "1/2 T", 4.f / 3 }, { "1/4 D", 1.5f }, { "1/4", 1 }, { "1/4 T", 2.f / 3 }, { "1/8 D", .75f }, { "1/8", .5f }, { "1/8 T", 1.f / 3 }, { "1/16", .25f } };
@@ -22,7 +22,7 @@ inline float swayHz(float v) { return .1f * std::pow(200.f, v); }      /* .1 to 
 inline int swayBeat(float v) { return juce::jlimit(0, NSWAY - 1, (int)(v * NSWAY)); }
 juce::String shownAs(int param, float value);
 inline bool ofTheSound(int p) { return p != VOL && p != MPE && p != SLIDE && p != LOWKEYS && p != HOLD; }
-inline bool isChoice(int p) { return p <= PICKUP || p >= PATTERN; }
+inline bool isChoice(int p) { return p <= PICKUP || (p >= PATTERN && p != SHADE); }
 struct Def { const char *id, *name; float lo, hi, def; };
 inline const Def DEF[NPARAM] = {
     { "art", "PLAYING", 0, 2, 0 }, { "pickup", "PICKUP", 0, 4, 4 }, { "vol", "VOLUME", -30, 12, 0 }, { "tone", "TONE", 0, 1, 1 }, { "mute", "MUTE", 0, 1, .5f },
@@ -31,7 +31,7 @@ inline const Def DEF[NPARAM] = {
     { "drive", "DRIVE", 0, 1, 0 }, { "bass", "BASS", 0, 1, .5f }, { "mid", "MIDDLE", 0, 1, .5f }, { "treble", "TREBLE", 0, 1, .5f },
     { "repeats", "REPEATS", 0, 1, .5f }, { "delay", "DELAY", 0, 1, 0 }, { "decay", "DECAY", 0, 1, .4f }, { "hall", "HALL", 0, 1, .18f },
     { "pattern", "PATTERN", 0, 1, 0 }, { "slot", "PATTERN KEY", 0, 3, 0 }, { "slot1", "PATTERN 1", 0, ml::NPAT - 1, 0 }, { "slot2", "PATTERN 2", 0, ml::NPAT - 1, 1 }, { "slot3", "PATTERN 3", 0, ml::NPAT - 1, 2 }, { "slot4", "PATTERN 4", 0, ml::NPAT - 1, 3 },
-    { "shape", "ONE KEY", 0, ml::NSHAPE - 1, 0 }, { "speed", "SPEED", 0, 2, 1 }, { "echo", "TIME", 0, NECHO - 1, 3 }, { "sync", "SYNC", 0, 1, 0 }, { "mono", "MONO", 0, 1, 1 }, { "double", "DOUBLE", 0, 1, 0 }, { "solo", "SOLO", 0, 1, 0 }, { "mpe", "MPE", 0, 1, 0 }, { "spread", "SPREAD", 0, 1, 0 }, { "slide", "SLIDE", 0, 1, 0 }, { "lowkeys", "LOW KEYS", 0, 1, 1 }, { "hold", "HOLD", 0, 1, 0 } };
+    { "shape", "ONE KEY", 0, ml::NSHAPE - 1, 0 }, { "speed", "SPEED", 0, 2, 1 }, { "echo", "TIME", 0, NECHO - 1, 3 }, { "sync", "SYNC", 0, 1, 0 }, { "mono", "MONO", 0, 1, 1 }, { "double", "DOUBLE", 0, 1, 0 }, { "solo", "SOLO", 0, 1, 0 }, { "mpe", "MPE", 0, 1, 0 }, { "spread", "SPREAD", 0, 1, 0 }, { "slide", "SLIDE", 0, 1, 0 }, { "lowkeys", "LOW KEYS", 0, 1, 1 }, { "hold", "HOLD", 0, 1, 0 }, { "drivetone", "DRIVE TONE", 0, 1, .5f } };
 struct Set { int p; float v; };
 struct Preset { const char *name; std::vector<Set> set; };
 inline const std::vector<Preset> &presets()

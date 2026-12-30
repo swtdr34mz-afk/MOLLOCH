@@ -23,10 +23,20 @@ void glowText(juce::Graphics &g, const juce::String &t, juce::Rectangle<float> r
 }
 
 Control::Control(Panel &p, int pr, float size, int i) : param(pr), k(size), at(i), panel(p) { setMouseCursor(juce::MouseCursor::UpDownResizeCursor); setTitle(DEF[pr].name); }
-bool Control::hitTest(int x, int y) { const float c = (float)getWidth() * 0.5f; return juce::Point<float>((float)x, (float)y).getDistanceFrom({ c, c }) < (k < 1 ? 33.0f : 60.0f); }
+bool Control::hitTest(int x, int y) { if (k > 1) return std::abs(getX() + x - 28) < 16 && std::abs(getY() + y - 872) < 51; if (param == DRIVE && getX() + x < 45) return false; /* there is the fader */ const float c = (float)getWidth() * 0.5f; return juce::Point<float>((float)x, (float)y).getDistanceFrom({ c, c }) < (k < 1 ? 33.0f : 60.0f); }
+/* the tone of the drive: the coil, pulled straight, glows from below up to the cap */
+void Control::slider(juce::Graphics &g, float v)
+{
+    const auto o = getPosition().toFloat(); const float way = places::FADLOW - places::FADTOP, y = places::FADLOW - way * v - o.y; const auto r = Panel::place(Panel::RAIL).toFloat() - o; const auto &rail = panel.look().rail;
+    if (rail.isValid() && v > .004f) for (int i = 0; i < 6; i++) { juce::Graphics::ScopedSaveState s(g); if (i == 0) g.reduceClipRegion(juce::Rectangle<float>(0, y - 2, (float)getWidth(), (float)getHeight()).toNearestInt()); else g.reduceClipRegion(0, juce::roundToInt(y - 2) - i, getWidth(), 1); g.setOpacity(juce::jmin(1.0f, v * 12) * (i ? 1 - (float)i / 6 : 1.0f)); g.drawImage(rail, r); }
+    const juce::Rectangle<float> c(places::FCAPX - o.x, places::FCAPY - o.y + way * (.5f - v), places::FCAPW, places::FCAPH); g.setOpacity(1);
+    for (int i = 0; i < 5; i++) { g.setColour(juce::Colours::black.withAlpha(.13f)); g.fillRoundedRectangle(c.reduced(3.4f, 3.4f).translated(2.2f, 2.6f).expanded((float)i * .9f), 2.0f + (float)i * .8f); }
+    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality); g.setOpacity(1); g.drawImage(panel.cap[0], c); if (const float l = juce::jmin(1.0f, v * 6); l > 0) { g.setOpacity(l); g.drawImage(panel.cap[1], c); }
+}
 void Control::paint(juce::Graphics &g)
 {
     auto *pr = panel.proc.param(param); const float v = drawn = pr->getValue(), c = (float)getWidth() * 0.5f, rad = juce::MathConstants<float>::pi / 180;
+    if (k > 1) { slider(g, v); if (panel.proc.midiLearn.isLearning(pr->getParameterIndex())) { g.setColour(EMBER); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.5f), 6, 2.0f); } return; }
     if (k < 1) {      /* on the guitar: figures on the skirt, one for each tenth of the way. They turn with the knob and are read below it, where the skirt is free */
         const float span = 290 * rad, r = 25.6f; const auto cap = pt(places::GCAP[at]) - getPosition().toFloat(); g.setFont(panel.font(10.4f, 0));
         for (int n = 0; n <= 9; n++) { const float a = (v - (float)n / 9.0f) * span, seen = juce::jlimit(0.0f, 1.0f, (cap.getDistanceFrom({ c - r * std::sin(a), c + r * std::cos(a) }) - 23.6f) / 3.0f); if (seen <= 0) continue;      /* a figure goes behind the cap as a whole, it is never cut */
@@ -66,7 +76,7 @@ void Control::mouseDown(const juce::MouseEvent &e)
 void Control::mouseDrag(const juce::MouseEvent &e)
 {
     if (!open) return;
-    auto *p = panel.proc.param(param); const float v = juce::jlimit(0.0f, 1.0f, start - (float)e.getDistanceFromDragStartY() / (e.mods.isShiftDown() ? 1100.0f : 240.0f)), to = p->convertTo0to1(p->convertFrom0to1(v));
+    auto *p = panel.proc.param(param); const float v = juce::jlimit(0.0f, 1.0f, start - (float)e.getDistanceFromDragStartY() / (k > 1 ? (e.mods.isShiftDown() ? 4 : 1) * (places::FADLOW - places::FADTOP) : e.mods.isShiftDown() ? 1100.0f : 240.0f)), to = p->convertTo0to1(p->convertFrom0to1(v));
     if (std::abs(to - p->getValue()) > 1e-6f) p->setValueNotifyingHost(to);
 }
 void Control::mouseUp(const juce::MouseEvent &) { if (!open) return; open = false; swtd::gestureEnd(panel.proc.param(param)); if (!isMouseOver()) panel.show(-1); }
@@ -241,6 +251,7 @@ Panel::Panel(GuitarProcessor &p) : proc(p), stage(*this), steps(*this)
     stage.setBounds(0, 0, W, BOARD); addAndMakeVisible(stage);
     auto knob = [&](int pr, juce::Point<float> c, float k, int i) { auto *q = controls.add(new Control(*this, pr, k, i)); const int s = k < 1 ? 84 : 140; q->setBounds(juce::roundToInt(c.x) - s / 2, juce::roundToInt(c.y) - s / 2, s, s); addAndMakeVisible(q); };
     { int i = 0; for (int pr : { VOL, TONE, MUTE }) { knob(pr, pt(places::GKNOB[i]), .5f, i); i++; } } for (int i = 0; i < 16; i++) knob(rowK[i], pt(places::KNOB[i]), 1, i);
+    { const auto m = pics::load("fader_png"); const int w = m.getWidth() / 2; for (int i = 0; i < 2; i++) cap[i] = pics::finished(m.getClippedImage({ i * w, 0, w, m.getHeight() }).createCopy()); auto *q = controls.add(new Control(*this, SHADE, 2, 16)); q->setBounds(place(RAIL)); addAndMakeVisible(q); }      /* (it lies above DRIVE) */
     auto pad = [&](Pad::Kind kd, int i, int piece) { auto *q = pads.add(new Pad(*this, kd, i)); q->setBounds(place(piece)); addAndMakeVisible(q); };
     for (int i : { 0, 1, 4 }) pad(Pad::PLAY, i, BLOCK + i); for (int i = 0; i < 2; i++) pad(Pad::COIL, i, BLOCK + 2 + i); for (int i = 0; i < 7; i++) pad(Pad::LOW, i, BLOCK + 5 + i); pad(Pad::HAND, 0, FRAME); for (int i = 0; i < 4; i++) pad(Pad::SLOT, i, FRAME + 1 + i);
     { int i = 0; for (int pr : { TWICE, SOLO, MPE, SPREAD, LOWKEYS }) { auto *a = lamps.add(new Lamp(*this, pr)); a->setBounds(LAMPX - 20, LAMPY[i++] - 14, pr == TWICE || pr == SPREAD ? 118 : pr == LOWKEYS ? 126 : 90, 28); addAndMakeVisible(a); } { auto *a = lamps.add(new Lamp(*this, HOLD)); a->setBounds(HOLDX - 18, LAMPY[4] - 14, 84, 28); addAndMakeVisible(a); } for (int pr : { SYNC, MONO }) { auto *a = lamps.add(new Lamp(*this, pr)); a->setBounds(pr == SYNC ? 767 : 1115, 650, 70, 24); addAndMakeVisible(a); } }
@@ -254,12 +265,12 @@ Panel::Panel(GuitarProcessor &p) : proc(p), stage(*this), steps(*this)
 }
 std::vector<szoom::Section> Panel::sections()
 {
-    std::vector<szoom::Section> v; for (auto &q : GROUPS) { const int z = q.row * 8; const float x = places::KNOB[q.from + z].x - 72, w = places::KNOB[q.to + z].x + 72 - x, y = TITLE[q.row]; v.push_back({ { x, y - 11, w, q.row ? 152.0f : 134.0f }, juce::Rectangle<float>(x, y - 9, w, 18).withSizeKeepingCentre(100, 18) }); } return v;
+    std::vector<szoom::Section> v; for (auto &q : GROUPS) { const int z = q.row * 8; const float x = places::KNOB[q.from + z].x - (q.row && q.from == 0 ? 90.0f : 72.0f), w = places::KNOB[q.to + z].x + 72 - x, y = TITLE[q.row]; v.push_back({ { x, y - 11, w, q.row ? 152.0f : 134.0f }, juce::Rectangle<float>(x, y - 9, w, 18).withSizeKeepingCentre(100, 18) }); } return v;
 }
 juce::Rectangle<int> Panel::place(int i)
 {
     auto box = [](places::At a, int w, int h) { return juce::Rectangle<int>(juce::roundToInt(a.x) - w / 2, juce::roundToInt(a.y) - h / 2, w, h); };
-    return i < FRAME ? box(places::BLOCK[i], 122, 62) : i < STEP ? box(places::FRAME[i - FRAME], 118, 84) : i < LAMP ? box({ places::STEP0 + places::STEPX * (float)(i - STEP), places::STEPY }, 20, 30) : i < LAMP + 5 ? box({ (float)LAMPX, (float)LAMPY[i - LAMP] }, 34, 28) : i == LAMP + 7 ? box({ (float)HOLDX, (float)LAMPY[4] }, 34, 28) : i < DIAL ? box(places::MINI[i - LAMP - 5], 30, 24) : box(places::KNOB[i - DIAL], 140, 140);
+    return i < FRAME ? box(places::BLOCK[i], 122, 62) : i < STEP ? box(places::FRAME[i - FRAME], 118, 84) : i < LAMP ? box({ places::STEP0 + places::STEPX * (float)(i - STEP), places::STEPY }, 20, 30) : i < LAMP + 5 ? box({ (float)LAMPX, (float)LAMPY[i - LAMP] }, 34, 28) : i == LAMP + 7 ? box({ (float)HOLDX, (float)LAMPY[4] }, 34, 28) : i < DIAL ? box(places::MINI[i - LAMP - 5], 30, 24) : i < RAIL ? box(places::KNOB[i - DIAL], 140, 140) : juce::Rectangle<int>::leftTopRightBottom(3, 806, 51, 940);
 }
 void Panel::shine(juce::Graphics &g, const juce::Component &c, int i, float o) const { const auto &im = look().piece[i]; if (o <= 0.004f || !im.isValid()) return; g.setOpacity(juce::jmin(1.0f, o)); g.drawImage(im, (place(i) - c.getPosition()).toFloat()); g.setOpacity(1); }
 void Panel::fit(double s, double near)
@@ -272,8 +283,8 @@ void Panel::make(Look &l, double s, bool guitar)
 {
     const int w = juce::jmax(1, juce::roundToInt(W * s)), h = juce::jmax(1, juce::roundToInt(H * s)), hs = juce::jmax(1, juce::roundToInt(BOARD * s)); l.px = s; pics::Rgb a[3]; pics::each(3, [&](int i) { a[i] = i < 2 ? pics::sized(i ? "lit_jpg" : "panel_jpg", w, h) : pics::sized("ground_png", w, hs); });
     l.dark = pics::finished(pics::image(a[0])); juce::Image out[PIECES];
-    pics::each(PIECES, [&](int i) { const auto r = place(i); const auto q = juce::Rectangle<int>::leftTopRightBottom(juce::roundToInt(r.getX() * s), juce::roundToInt(r.getY() * s), juce::roundToInt(r.getRight() * s), juce::roundToInt(r.getBottom() * s)).withSize(i < DIAL ? juce::roundToInt(r.getRight() * s) - juce::roundToInt(r.getX() * s) : juce::roundToInt(140 * s), i < DIAL ? juce::roundToInt(r.getBottom() * s) - juce::roundToInt(r.getY() * s) : juce::roundToInt(140 * s)); /* (all rings the same size: they share the map below) */ out[i] = cutOut(PIECE, a[1], nullptr, q, (float)((i < FRAME ? 4 : i < STEP ? 7 : i < LAMP ? 6 : i < DIAL ? 7 : 16) * s)); });
-    for (int i = 0; i < PIECES; i++) if (i < DIAL) l.piece[i] = pics::finished(out[i]); else l.coil[i - DIAL] = out[i];
+    pics::each(PIECES, [&](int i) { const auto r = place(i); const auto q = juce::Rectangle<int>::leftTopRightBottom(juce::roundToInt(r.getX() * s), juce::roundToInt(r.getY() * s), juce::roundToInt(r.getRight() * s), juce::roundToInt(r.getBottom() * s)).withSize(i < DIAL || i == RAIL ? juce::roundToInt(r.getRight() * s) - juce::roundToInt(r.getX() * s) : juce::roundToInt(140 * s), i < DIAL || i == RAIL ? juce::roundToInt(r.getBottom() * s) - juce::roundToInt(r.getY() * s) : juce::roundToInt(140 * s)); /* (all rings the same size: they share the map below) */ out[i] = cutOut(PIECE, a[1], nullptr, q, (float)((i < FRAME ? 4 : i < STEP ? 7 : i < LAMP ? 6 : i < DIAL ? 7 : i < RAIL ? 16 : 15) * s)); });
+    for (int i = 0; i < PIECES; i++) if (i < DIAL) l.piece[i] = pics::finished(out[i]); else if (i < RAIL) l.coil[i - DIAL] = out[i]; else l.rail = pics::finished(out[i]);
     { const int cw = out[DIAL].getWidth(), ch = out[DIAL].getHeight(); l.turn.resize((size_t)(cw * ch)); l.far.resize(l.turn.size()); size_t n = 0; for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++, n++) { const float u = ((float)x + .5f) / (float)cw * 140 - 70, v = ((float)y + .5f) / (float)ch * 140 - 70; float a = std::atan2(u, -v) * 57.29578f - FROM; if (a > 315) a -= 360; if (a < -45) a += 360; l.turn[n] = a; l.far[n] = std::sqrt(u * u + v * v); } }
  if (guitar) stage.fit(w, hs, a[0], a[1], a[2]);
 }

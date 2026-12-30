@@ -17,6 +17,7 @@ struct Front {      /* one guitar's way to the amp: its tone knob, the pedal */
     void knob(float t) { tone = t; cut.f(260 * std::pow(40., t)); hump.set(Biq::BELL, 700, 1.2, 4.5 * std::max(0.f, 1 - t * 1.6f)); }
     /* the middle is his setting; the pedal comes in over the first third, from there on there is more and more of it */
     void drive(float d) { if (std::fabs(d - now) < .0005f) return; now = d; g = 9.091f * std::pow(5.f, 2 * d - 1); }
+    void wait() { m = std::min(1.f, now * 3); }      /* on before the string sounds */
     /* what the pedal takes away in level is given back behind the amp, so the knob changes the sound and hardly the loudness */
     static float loud(float d) { const float c = std::min(1.f, d * 4.5f), z = (d - .17f) / .35f; return std::pow(10.f, 4.8f * c * c * (3 - 2 * c) * std::exp(-z * z) / 20); }
     float p(float x)
@@ -25,6 +26,17 @@ struct Front {      /* one guitar's way to the amp: its tone knob, the pedal */
         const float to = std::min(1.f, now * 3); m += (to - m) * .0009f; if (m < .0005f && to <= 0) { m = 0; return x; }
         const float b = lo.p(x); float y = dc.p(od.run(mid.p(b) * g, [this](float u) { return bite.at(u); })); for (auto &q : top) y = q.p(y); for (auto &q : eq) y = q.p(y); y = y * .246f + (x - b) * .089f; const float c = m * m * (3 - 2 * m); return x + (y - x) * c;
     }
+};
+/* the tone of the drive, behind it: down it takes the fizz away, up it bites; in the middle it is not there, and the less drive there is, the less it does */
+struct Shade { Biq a, b; float db = 0, make = 1; bool on = false;
+    void prepare() { a.clear(); b.clear(); db = 0; on = false; }
+    void set(float t, float drive)      /* once a block */
+    {
+        const float c = std::min(1.f, drive * 3), to = (t < .5f ? 30.f : 22.f) * (t - .5f) * c * c * (3 - 2 * c); if (!on && std::fabs(to) < .01f) return;
+        db += (to - db) * .06f; if (std::fabs(to) < .01f && std::fabs(db) < .01f) { prepare(); make = 1; return; }
+        on = true; a.set(Biq::HIGHSHELF, db < 0 ? 1500 : 2300, .6, db); b.set(Biq::BELL, 520, .7, -.12 * db); make = db < 0 ? std::pow(10.f, .06f * db / 20) : 1;
+    }
+    float p(float x) { return on ? b.p(a.p(x)) * make : x; }
 };
 struct Amp {
     Biq hp, dc, cab[7], eq[3]; Over ov; float drive = .381f, make = 2.75f, sag = 0, g0 = .381f, m0 = 2.75f;

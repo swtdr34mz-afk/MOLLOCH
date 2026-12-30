@@ -17,7 +17,9 @@ def pitch(y,lo,hi):
 def begins(m,gap,lo):
     b=480; e=db(np.sqrt((m[:len(m)//b*b].reshape(-1,b)**2).mean(1))); on=[]
     for i in range(5,len(e)-5):
-        if e[i]>lo and e[i]-e[max(0,i-12):i-1].min()>14 and (not on or i-on[-1]>gap*100): on.append(i)
+        if e[i]>lo and e[i]-e[max(0,i-12):i-1].min()>14:
+            if not on or i-on[-1]>gap*100: on.append(i)
+            elif i-on[-1]>40 and e[on[-1]:on[-1]+12].max()-e[on[-1]+30:on[-1]+40].mean()>18 and gap>2: on[-1]=i      # what was there before was only a knock: it did not ring. The stroke comes after it
     return [(i*b,float(e[i:i+12].max())) for i in on]
 def like(y,o):      # how well each fret explains the partials
     N=1<<18; S=abs(np.fft.rfft(y*np.hanning(len(y)),N)); out=[]
@@ -72,12 +74,18 @@ def undo(x):
     m=np.abs(H); want=np.clip(1/np.maximum(m,1e-6),10**(-14/20),10**(17/20)); want=np.where(f<50,want[np.searchsorted(f,50)]*(f/50)**1.5,want); want*=1/np.sqrt(1+(f/9000)**10)      # and as a filter that rings nothing forward: minimum phase
     full=np.concatenate([want,want[-2:0:-1]]); c=np.fft.ifft(np.log(np.maximum(full,1e-7))).real; w=np.zeros(n); w[0]=1; w[1:n//2]=2; w[n//2]=1; M=np.exp(np.fft.fft(c*w))[:len(z)]; return np.fft.irfft(np.fft.rfft(x,n)*M,n)[:len(x)]
 rows=[]
+def lift(y,t0=.25):      # where the finger leaves the string (samples), or None: from there it drops far more quickly than a string dies, and it does not come back as a beat does
+    e=np.array([db(rms(y[i:i+2400])) for i in range(0,len(y)-2400,1200)])
+    for j in range(int(t0/.025),len(e)-4):
+        if e[j+4]<e[j]-5 and e[j+4:j+12].max()<e[j]-4.5: return max(0,j*1200-480)
+    return None
 for d,kind in KIND.items():
     for name in ST:
         m,s,o=strokes(d,name); o_=ST[name][1]
         for a,z,note,lv,soft in o:
             short=kind==2; L=int((2.6 if short else SOFT if soft else HARD)*SR); pre=int(.12*SR); y=m[max(0,a-pre):min(z-int(.10*SR),a+L+2400)]; p=min(a,pre); h=np.abs(hp(y,200)); en=np.array([h[i:i+240].max() for i in range(0,p+int(.55*SR),240)]); i0=max(0,(p-2400)//240); j=i0+int(np.argmax(en[i0:]>.42*en[i0:].max())); q=max(0,j*240-int(.012*SR)); on=q+int(np.argmax(h[q:]>.14*en[i0:].max())); y=clean(y,note,on,short,HISS[d],SB[s]*2**((note-o_)/6)); y=hp(y,34); y=undo(y); y=y[max(0,on-int(.0035*SR)):][:L]
             e=np.array([rms(y[i:i+480]) for i in range(0,len(y)-480,480)]); top=e[:20].max(); q=np.where(e<top*10**(-(56 if short else 46)/20))[0]; q=q[q>20]; y=y[:q[0]*480] if len(q) else y; k=int(min(.09*SR,len(y)//3)) if short else int(.05*SR)      # to where the hand has stopped it, or it is as good as gone
+            if not short and (c:=lift(y,.6)) is not None: print('   the hand stopped it:',d,s,note,'soft' if soft else 'hard','%.2f of %.2f s'%(c/SR,len(y)/SR)); y=y[:c]
             n,c=pitch(y[int((.06 if short else .3)*SR):int((.30 if short else 1.4)*SR)],hz(note)*.96,hz(note)*1.04); y[:96]*=np.linspace(0,1,96)**2; y[-k:]*=np.linspace(1,0,k)**2; rows.append(dict(kind=kind,str=s,note=note,soft=soft,rr=0,y=y,cent=(n-note)*100 if c>.9 else 0.,sure=c,lv=rms(y[:int(.15*SR)])))
     print(d,sum(r['kind']==kind for r in rows),'strokes, mean',round(np.mean([len(r['y'])/SR for r in rows if r['kind']==kind]),2),'s; cents',np.percentile([r['cent'] for r in rows if r['kind']==kind],[0,50,100]).round(1),'unsure',sum(r['sure']<.9 for r in rows if r['kind']==kind))
 # ---- dead strings: whole strokes over all six, down (kind 3) and up (4), and the pick's edge along a string (5)
@@ -121,6 +129,15 @@ def falls(y,t0,t1):      # dB a second
     e=np.array([rms(y[i:i+2400]) for i in range(int(t0*SR),min(len(y),int(t1*SR))-2400,2400)]); return -np.polyfit(np.arange(len(e))*.05,db(e),1)[0] if len(e)>5 else None
 DIES={(r['str'],r['note']):falls(r['y'],.35,2.2) for r in rows if r['kind']==0 and not r['soft']}      # a string that was slid along dies more quickly under the finger; here it rings on as if it had been struck
 if '-v' in sys.argv: [print('dies away, dB/s:',n,[round(DIES[s,o+f],1) if DIES.get((s,o+f)) else '-' for f in FR]) for n,(s,o) in ST.items()]
+def goes_on(y,s,note):      # his finger left the string there: from there on the same string rings, as it was struck at this fret or beside it, from the moment on where it sounds most alike
+    u=y[-int(.30*SR):]; p,c=pitch(u,hz(note)*.96,hz(note)*1.04); x=int(.10*SR); w=np.hanning(x)
+    def tint(v): F=abs(np.fft.rfft(v*w,1<<14)); f=np.fft.rfftfreq(1<<14,1/SR); return np.array([np.sqrt((F[(f>hz(note)*(h-.4))&(f<hz(note)*(h+.4))]**2).sum()) for h in range(1,11)])
+    want=tint(y[-x:]); want/=np.sqrt((want**2).sum()); best=(-1,)
+    for r in rows:
+        if r['kind']!=0 or r['str']!=s or abs(r['note']-note)>3: continue
+        b=bent(r['y'],(p if c>.9 else note)-r['note']-r['cent']/100)
+        for i in range(int(.15*SR),len(b)-int(1.7*SR),int(.04*SR)): q=tint(b[i:i+x]); l=float((q*want).sum()/np.sqrt((q**2).sum()))-.004*abs(r['note']-note); best=(l,i,b,r['note']) if l>best[0] else best
+    l,i,b,n=best; t=b[i:i+int(1.7*SR)]*(rms(y[-x:])/rms(b[i:i+x])); z,_=join(y,t,SR/hz(note),x); print('   the finger left it: string',s,'note',note,'after %.2f s, goes on from %.2f s of'%(len(y)/SR,i/SR),n,'alike %.3f'%l); return z[:int(1.5*SR)]
 HS=silence([f'7 Slides/{n}.wav' for n in ST])
 def straight(y,at,note):      # a finger that lands hard pulls the note sharp for a moment, then it sinks: a third of that stays
     q=[]
@@ -134,7 +151,7 @@ for name,(s,o) in ST.items():
     if name=='Eb': seq=[(5,7),(7,5)]+seq      # these two he played twice
     assert len(on)==len(seq),(name,len(on)); m=undo(hp(scrape(raw,HS),36))
     for q,(a,z) in enumerate(seq):
-        end=(on[q+1] if q+1<len(on) else len(raw)); lv=np.array([rms(raw[i:i+480]) for i in range(on[q],end-480,480)]); stop=on[q]+480*(np.where(lv>lv.max()*10**(-30/20))[0][-1]-8); P5=SR/hz(o+max(a,z)); st=frets(raw,o,a,z,on[q]/SR+.35,min(on[q]/SR+2.2,stop/SR-.3)); n=abs(z-a); up=int(z>a); assert len(st)==n; per=[SR/hz(o+a+(1 if up else -1)*i) for i in range(n+1)]; land=st[-1]-int(.0012*SR)*(1-up); last=m[land:min(stop,land+int(1.5*SR))].copy(); own=falls(last,.12,1.5); fit=np.interp(z,FR,[DIES.get((s,o+f)) or 6. for f in FR]); more=np.clip((own or fit)-fit,0,12); t_=np.maximum(np.arange(len(last))/SR-.06,0); last*=10**(np.minimum(more*t_,13)/20)
+        end=(on[q+1] if q+1<len(on) else len(raw)); lv=np.array([rms(raw[i:i+480]) for i in range(on[q],end-480,480)]); stop=on[q]+480*(np.where(lv>lv.max()*10**(-30/20))[0][-1]-8); P5=SR/hz(o+max(a,z)); st=frets(raw,o,a,z,on[q]/SR+.35,min(on[q]/SR+2.2,stop/SR-.3)); n=abs(z-a); up=int(z>a); assert len(st)==n; per=[SR/hz(o+a+(1 if up else -1)*i) for i in range(n+1)]; land=st[-1]-int(.0012*SR)*(1-up); last=m[land:min(stop,land+int(1.5*SR))].copy(); off=lift(m[land:min(end,land+int(1.8*SR))]); off=None if off is None or off>=len(last) else off; last=last if off is None else last[:off]; own=falls(last,.12,1.5); fit=np.interp(z,FR,[DIES.get((s,o+f)) or 6. for f in FR]); more=np.clip((own or fit)-fit,0,12); t_=np.maximum(np.arange(len(last))/SR-.06,0); last*=10**(np.minimum(more*t_,13)/20); last=last if len(last)>=int(1.5*SR) else goes_on(last,s,o+z)
         for speed,most in ((0,1e9),(1,.040),(2,.015)):
             y=m[st[0]-int(.075*SR):st[0]]; marks=[]      # as it was played; the time on each fret as long as this speed lets it
             for i in range(n):
@@ -163,6 +180,8 @@ for r in rows:
     else:      # one recording serves for every way that ends where it ends: it is entered shortly before the fret where that way begins
         M=r['marks']; D=[LEAD if i==0 else min(LEAD,M[i]-M[i-1]-48) for i in range(len(M))]; [out.append((r['note'],r['str'],r['kind']<<1,r['rr'],at+M[i]-D[i],len(y)-M[i]+D[i],M[-1]-M[i]+D[i],len(M)-i,r['cent'],p/.92)) for i in range(len(M))]
     pcm+=[(y/p*.92).astype('f4'),np.zeros(128,'f4')]; at+=len(y)+128
+for r in rows:      # a stroke that does not ring is a knock that was taken for one
+    if r['kind']<2: q=r['y']; assert len(q)>1.5*SR and db(rms(q[int(.03*SR):int(.13*SR)]))-db(rms(q[int(.30*SR):int(.40*SR)]))<10,('does not ring',r['kind'],r['str'],r['note'],r['soft'])
 os.makedirs('res/tones',exist_ok=True); a=np.concatenate(pcm+[np.zeros(4096,'f4')]); a.tofile('/tmp/s.f32')
 subprocess.run(['ffmpeg','-v','error','-y','-f','f32le','-ar','48000','-ac','1','-i','/tmp/s.f32','-c:a','libvorbis','-q:a','6','-map_metadata','-1','-fflags','+bitexact','-flags:a','+bitexact','res/tones/strokes.ogg'],check=True)
 with open('res/tones/bank.bin','wb') as h:

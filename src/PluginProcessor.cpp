@@ -19,6 +19,7 @@ juce::String mlp::shownAs(int p, float v)
     if (p == SPEED) { const char *n[] = { "HALF TIME", "NORMAL", "DOUBLE TIME" }; return n[juce::jlimit(0, 2, i)]; }
     if (p == SLOT) return juce::String(i + 1);
     if (p == PATTERN || p == TWICE || p == SOLO || p == MPE || p == SPREAD || p == SLIDE || p == LOWKEYS || p == HOLD || p == SYNC || p == MONO) return v > .5f ? "ON" : "OFF";
+    if (p == SHADE) { const int d = juce::roundToInt((v - .5f) * 200); return d == 0 ? juce::String("NEUTRAL") : (d < 0 ? "DARK  " : "BRIGHT  ") + juce::String(std::abs(d)); }
     if (p == VOL) return (v > .05f ? "+" : "") + juce::String(v, 1) + " dB";
     if (p == FRET) return i == 0 ? juce::String("OPEN STRINGS") : juce::String(i);
     if (p == BASS || p == MID || p == TREBLE) { const float d = juce::roundToInt((v - .5f) * 100) * .1f; return (d > .04f ? "+" : "") + juce::String(d, 1); }
@@ -33,6 +34,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout GuitarProcessor::layout()
         l.add(std::make_unique<juce::AudioParameterFloat>(id, name, juce::NormalisableRange<float>(d.lo, d.hi, p == FRET || p == WAVE ? 1.f : 0.f), d.def, juce::AudioParameterFloatAttributes()
             .withStringFromValueFunction([p](float v, int) { return shownAs(p, v); })
             .withValueFromStringFunction([p](const juce::String &t) { if (p == WAVE) { for (int i = 0; i < 4; i++) if (shownAs(WAVE, (float)i).startsWithIgnoreCase(t.trim())) return (float)i; return juce::jlimit(0.f, 3.f, t.getFloatValue()); } if (p == RATE) return juce::jlimit(0.f, 1.f, std::log(juce::jmax(.1f, t.getFloatValue()) / .1f) / std::log(200.f)); if (p == DECAY) return juce::jlimit(0.f, 1.f, std::log(juce::jmax(.7f, t.getFloatValue()) / .7f) / std::log(26.f)); if (p == REPEATS || p == DELAY || p == HALL || p == DEPTH) return t.getFloatValue() / 100;
+                if (p == SHADE) { const float d = std::abs(t.getFloatValue()) + (float)t.retainCharacters("0123456789.").getFloatValue() * (t.getFloatValue() == 0 ? 1.f : 0.f); return juce::jlimit(0.f, 1.f, .5f + (t.containsIgnoreCase("D") || t.contains("-") ? -d : d) / 200); }
                 return p == VOL || p == FRET ? t.getFloatValue() : p == BASS || p == MID || p == TREBLE ? .5f + .1f * t.getFloatValue() : (t.getFloatValue() - 1) / 9; })));
     }
     return l;
@@ -54,7 +56,7 @@ void GuitarProcessor::prepareToPlay(double sr, int)
 }
 void GuitarProcessor::controls()
 {
-    auto &k = band->k; k.tone = value(TONE); k.decay = 1 - value(MUTE); k.fret = value(FRET); k.noise = value(NOISE); k.vib = value(VIB); k.human = value(HUMAN); k.swing = value(SWING); k.drive = value(DRIVE); k.bass = value(BASS); k.mid = value(MID); k.treble = value(TREBLE); k.delay = value(DELAY); k.repeats = value(REPEATS); k.hall = value(HALL); k.plate = value(DECAY); k.echoBeats = ECHOES[choice(ECHO)].beats; k.swayRate = swayHz(value(RATE)); k.swayBeats = value(SYNC) > .5f ? SWAYS[swayBeat(value(RATE))].beats : 0; k.swayDepth = value(DEPTH); k.swayWave = choice(WAVE); k.swayMono = value(MONO) > .5f;
+    auto &k = band->k; k.tone = value(TONE); k.decay = 1 - value(MUTE); k.fret = value(FRET); k.noise = value(NOISE); k.vib = value(VIB); k.human = value(HUMAN); k.swing = value(SWING); k.drive = value(DRIVE); k.shade = value(SHADE); k.bass = value(BASS); k.mid = value(MID); k.treble = value(TREBLE); k.delay = value(DELAY); k.repeats = value(REPEATS); k.hall = value(HALL); k.plate = value(DECAY); k.echoBeats = ECHOES[choice(ECHO)].beats; k.swayRate = swayHz(value(RATE)); k.swayBeats = value(SYNC) > .5f ? SWAYS[swayBeat(value(RATE))].beats : 0; k.swayDepth = value(DEPTH); k.swayWave = choice(WAVE); k.swayMono = value(MONO) > .5f;
     for (int i = 0; i < 4; i++) k.slot[i] = choice(S1 + i); k.shape = choice(SHAPE); k.speed = choice(SPEED); k.twice = value(TWICE) > .5f; k.solo = value(SOLO) > .5f; k.spread = value(SPREAD) > .5f; k.slide = value(SLIDE) > .5f; k.hold = value(HOLD) > .5f; k.mpe = value(MPE) > .5f; if (const bool on = value(PATTERN) > .5f; on != k.pattern) { k.pattern = on; band->patternSwitched(); }
     const int a = WAYS[choice(ART)], s = choice(SLOT), aa = artAsk.exchange(-1), sa = slotAsk.exchange(-1); if (a != artWas) { artWas = a; band->playAs(a); } if (aa >= 0) band->playAs(aa); const int pk = choice(PICKUP), pa = pickAsk.exchange(-1); if (pk != pickWas) { pickWas = pk; band->pickAs(pk); } if (pa >= 0) band->pickAs(pa); if (s != slotWas) { slotWas = s; k.slotNow = s; } if (sa >= 0) k.slotNow = sa; band->bpm = bpm; band->knobs();
 }

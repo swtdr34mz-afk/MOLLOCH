@@ -151,6 +151,11 @@ struct Guitarist {
         if (n > real && !now(str).mute) { const double t = std::max(.006, seconds - std::max(.4 * seconds, .026 + .0155 * (real - 1))); later[str] = { std::max(1, (int)(t * SR)), note, std::max(.026, seconds - t) }; return step(str, note - std::copysign((double)real, far), t); }
         return slide(str, note, seconds) || step(str, note, seconds);
     }
+    /* a finger slides out of a note that goes on ringing: the note sounds on another string as well, and there it slides away */
+    bool split(int from, int to)
+    {
+        if (from == to) return false; const Voice &o = now(from); if (!o.on || o.fadeK > 0 || o.s == nullptr) return false; if (Voice &w = now(to); w.on && w.fadeK == 0) w.fadeK = (float)(1 / (.0035 * SR)); cur[to] ^= 1; Voice &w = now(to); w = o; w.env = 0; w.envK = (float)(1 / (.010 * SR)); w.fin = 0; w.sh = 0; w.pan = panTo[to]; side(w); later[to].wait = 0; return true;
+    }
     /* another recording takes over in the middle of the note, as loud as it and in step with it. from: where in it (samples), at: the pitch that sounds, lead: how much later it may begin */
     Voice &takeOver(int str, const Stroke *b, double from, double at, double note, double fade)
     {
@@ -263,14 +268,15 @@ struct Guitarist {
             if (w.fadeK > 0) { w.fade -= w.fadeK; if (w.fade <= 0) { w.on = false; continue; } }
             y *= w.g * w.fade * w.fade; if (w.palm) y = (std::tanh(1.6f * y + .18f) - .1781f) * .82f;      /* the pick hits the pickup harder than an open string */
             w.level += (std::abs(y) - w.level) * .0012f; if (w.age < 12000) w.top = std::max(w.top, w.level); w.age++; if (w.age > 4800 && (w.eL < 1e-5f || w.level < 1.2e-5f)) { w.on = false; continue; }
-            if ((w.age & 31) == 0 && &w == &now(s) && w.pan != panTo[s]) { w.pan += (panTo[s] - w.pan) * .10f; if (std::fabs(panTo[s] - w.pan) < .004f) w.pan = panTo[s]; side(w); } L += y * w.gl; R += y * w.gr;
+            if ((w.age & 31) == 0 && &w == &now(s) && w.pan != panTo[s]) { w.pan += (panTo[s] - w.pan) * .10f; if (std::fabs(panTo[s] - w.pan) < .004f) w.pan = panTo[s]; side(w); } one[s] += y; L += y * w.gl; R += y * w.gr;
         }
     }
+    float one[NS] = {}, besides = 0;      /* each string alone; and what is no string: knocks, squeaks */
     void tick(float &L, float &R)
     {
         rock(); for (int c = 0; c < 17; c++) bendNow[c] += (bend[c] - bendNow[c]) * .004f; for (int s = 0; s < NS; s++) if (later[s].wait > 0 && --later[s].wait == 0) if (Voice &w = now(s); w.on && w.fadeK == 0) { const Later l = later[s]; if (!slide(s, l.note, l.seconds)) step(s, l.note, l.seconds); }
-        float y = struckDead(); L = R = 0; for (int s = 0; s < NS; s++) if (v[s][0].on || v[s][1].on) string(s, L, R);
-        if (squeak > 1e-6f) { const float n = r.b() * .12f; y += sqF.p(n) * squeak; squeak *= sqK; } L += y; R += y;
+        float y = struckDead(); L = R = 0; for (int s = 0; s < NS; s++) { one[s] = 0; if (v[s][0].on || v[s][1].on) string(s, L, R); }
+        if (squeak > 1e-6f) { const float n = r.b() * .12f; y += sqF.p(n) * squeak; squeak *= sqK; } besides = y; L += y; R += y;
     }
 };
 }

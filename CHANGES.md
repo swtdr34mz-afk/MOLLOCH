@@ -1,6 +1,11 @@
 # Changes
 
 ## Unreleased
+- [minor] Dead notes are gone: on the neck pickup two soft strokes (A and G#, and the notes beside them) broke off after a moment, as if they were muted. They ring now
+- [minor] SLIDE over a chord: what the sustain pedal, F#0 or your hand holds rings on when a finger slides out of it. Before, the slide took a note away from the chord. The slide goes on alone, on its own string
+- [minor] A slide rings on: in many of the recorded slides the finger had left the string too early, so a note you slid to and held broke off after half a second (G#, for one). Every recorded slide is cut anew, none breaks off any more
+- [minor] TONE for the drive: a fader beside DRIVE, a straight heating coil. Up it bites, down it is dark and warm, in the middle everything sounds as before
+- [minor] Chords with much drive are clearer (UNDERTOW, and DRIVE above the middle): the strings no longer fight each other in the upper mids. Single notes sound as they did
 
 ## 1.2
 - HOLD: a pattern goes on when you let go of the keys, until you strike the next chord. A key you still hold stays in it
