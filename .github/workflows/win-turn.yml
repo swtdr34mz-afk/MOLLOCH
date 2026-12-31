@@ -1,0 +1,23 @@
+name: windows turn test
+on: { push: { branches: [ 'fix/drive-crash' ] } }
+jobs:
+  turn:
+    runs-on: windows-latest
+    strategy: { fail-fast: false, matrix: { asan: [ 'OFF', 'ON' ] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - name: build
+        shell: bash
+        run: |
+          X=""; [ "${{ matrix.asan }}" = ON ] && X="-DCMAKE_CXX_FLAGS=/fsanitize=address /EHsc /Zi"
+          cmake -B b -DML_TOOLS=ON "$X" -DCMAKE_EXE_LINKER_FLAGS="/DEBUG /STACK:1048576"
+          cmake --build b --config Release --target ml_test -j 4 | tail -5
+      - name: turn
+        shell: pwsh
+        run: |
+          $d = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find "**\Hostx64\x64\clang_rt.asan_dynamic-x86_64.dll" | Select-Object -First 1
+          if ($d) { $env:PATH += ";" + (Split-Path $d) }
+          $t = (Get-ChildItem b -Recurse -Filter ml_test.exe | Select-Object -First 1).FullName
+          foreach ($a in @("turn","40"),@("fuzz","1")) { Write-Host "== $a"; & $t $a 2>&1 | Select-Object -First 90; $c = $LASTEXITCODE; Write-Host "exit $c"; if ($c -ne 0) { $bad = 1 } }
+          if ($bad) { exit 1 }
