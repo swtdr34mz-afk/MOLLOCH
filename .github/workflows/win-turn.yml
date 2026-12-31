@@ -3,7 +3,7 @@ on: { push: { branches: [ 'fix/drive-crash' ] } }
 jobs:
   turn:
     runs-on: windows-latest
-    strategy: { fail-fast: false, matrix: { asan: [ 'OFF', 'ON' ] } }
+    strategy: { fail-fast: false, matrix: { asan: [ 'ON' ] } }
     steps:
       - uses: actions/checkout@v4
         with: { submodules: recursive }
@@ -16,8 +16,8 @@ jobs:
       - name: turn
         shell: pwsh
         run: |
-          $d = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find "**\Hostx64\x64\clang_rt.asan_dynamic-x86_64.dll" | Select-Object -First 1
-          if ($d) { $env:PATH += ";" + (Split-Path $d) }
+          $l = (Select-String -Path b/CMakeCache.txt -Pattern '^CMAKE_LINKER:.*?=(.*)$').Matches[0].Groups[1].Value
+          $env:PATH = (Split-Path $l) + ";" + $env:PATH
           $t = (Get-ChildItem b -Recurse -Filter ml_test.exe | Select-Object -First 1).FullName
           foreach ($a in @("turn","40"),@("fuzz","1")) { Write-Host "== $a"; & $t $a 2>&1 | Select-Object -First 90; $c = $LASTEXITCODE; Write-Host "exit $c"; if ($c -ne 0) { $bad = 1 } }
           if ($bad) { exit 1 }
