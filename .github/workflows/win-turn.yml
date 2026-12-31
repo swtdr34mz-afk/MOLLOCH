@@ -10,7 +10,7 @@ jobs:
       - name: build
         shell: bash
         run: |
-          X=""; [ "${{ matrix.asan }}" = ON ] && X="-DCMAKE_CXX_FLAGS=/fsanitize=address /EHsc /Zi"
+          export MSYS_NO_PATHCONV=1; X="-DCMAKE_CXX_FLAGS=/EHsc /Zi /fp:fast"; [ "${{ matrix.asan }}" = ON ] && X="$X /fsanitize=address"
           cmake -B b -DML_TOOLS=ON "$X" -DCMAKE_EXE_LINKER_FLAGS="/DEBUG /STACK:1048576"
           cmake --build b --config Release --target ml_test -j 4 | tail -5
       - name: turn

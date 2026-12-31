@@ -15,6 +15,14 @@ void operator delete(void *q) noexcept { std::free(q); }
 void operator delete[](void *q) noexcept { std::free(q); }
 void operator delete(void *q, std::size_t) noexcept { std::free(q); }
 void operator delete[](void *q, std::size_t) noexcept { std::free(q); }
+#if JUCE_LINUX
+#include <dlfcn.h>
+/* a screen without a window manager lacks an atom JUCE asks for: that must not end the test */
+static int noError(void *, void *) { return 0; }
+static void quietX() { if (void *l = dlopen("libX11.so.6", RTLD_LAZY)) if (auto f = (void *(*)(int (*)(void *, void *)))dlsym(l, "XSetErrorHandler")) f(noError); }
+#else
+static void quietX() {}
+#endif
 struct Song : juce::AudioPlayHead { double bpm = 120, ppq = 0; bool on = false; juce::Optional<PositionInfo> getPosition() const override { PositionInfo p; p.setBpm(bpm); p.setPpqPosition(ppq); p.setIsPlaying(on); return p; } };
 using namespace mlp;
 int main(int argc, char **argv)
@@ -31,7 +39,7 @@ int main(int argc, char **argv)
         const double secs = argc > 2 ? juce::String(argv[2]).getDoubleValue() : 6; for (int how = 0; how < 3; how++) {
             GuitarProcessor q; const double rate = how == 1 ? 44100 : 48000; const int block = how == 2 ? 1024 : 256; q.setPlayConfigDetails(0, 2, rate, block); q.prepareToPlay(rate, block); if (!q.strokes->wait(60000)) return 2;
             std::atomic<bool> stop { false }; std::atomic<int> blocks { 0 }; std::atomic<float> most { 0 }; std::thread audio([&] { juce::Random r(how + 5); juce::AudioBuffer<float> b(2, block); std::vector<int> down; for (int i = 0; !stop; i++) { juce::MidiBuffer m; if (i % 40 == 0) { for (int n : down) m.addEvent(juce::MidiMessage::noteOff(1, n), 0); down.clear(); const int root = 40 + r.nextInt(20); for (int n : { 0, 4, 7, 12, 16, 19 }) { down.push_back(root + n); m.addEvent(juce::MidiMessage::noteOn(1, root + n, .5f + .5f * r.nextFloat()), 1); } } q.processBlock(b, m); const float k = b.getMagnitude(0, block); if (!(k <= most)) most = k; blocks++; juce::Thread::sleep(1); } });
-            { std::unique_ptr<juce::AudioProcessorEditor> e(q.createEditor()); e->setVisible(true); e->addToDesktop(0); juce::MessageManager::getInstance()->runDispatchLoopUntil(400); auto *ge = dynamic_cast<GuitarEditor *>(e.get());
+            { std::unique_ptr<juce::AudioProcessorEditor> e(q.createEditor()); quietX(); e->setVisible(true); e->addToDesktop(0); quietX(); juce::MessageManager::getInstance()->runDispatchLoopUntil(400); auto *ge = dynamic_cast<GuitarEditor *>(e.get());
               const auto end = juce::Time::getMillisecondCounter() + (juce::uint32)(secs * 1000); int i = 0; while (juce::Time::getMillisecondCounter() < end) { const float v = .5f - .5f * std::cos((float)i * .11f); for (int k : { DRIVE, SHADE }) if (k == DRIVE || i % 200 > 120) q.param(k)->setValueNotifyingHost(v); if (i % 150 == 149) for (int k : { BASS, HALL, TONE }) q.param(k)->setValueNotifyingHost(v); if (ge != nullptr && i % 90 == 0) e->setSize(900 + i % 7 * 60, juce::roundToInt((900 + i % 7 * 60) * (double)e->getHeight() / e->getWidth())); i++; juce::MessageManager::getInstance()->runDispatchLoopUntil(8); } }
             stop = true; audio.join(); ok(most > .01f && most < 1, "the drive turned while it plays, " + juce::String(rate, 0) + ", " + juce::String(blocks.load()) + " blocks, peak " + juce::String(most.load(), 2)); }
         return bad; }
