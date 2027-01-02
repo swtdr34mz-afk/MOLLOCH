@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Windows: the window needs less processor while knobs move <!-- no-announce -->
 
 ## 1.4
 - With MPE a key pressed harder (Osmose, Seaboard) rocks only its own string. Before, all strings rocked together

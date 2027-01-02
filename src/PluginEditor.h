@@ -5,6 +5,7 @@
  * embers, an amp covered in leather with the knobs, a heating coil around each. All of it is a rendered 3D model in two pictures, at rest and with every
  * light on (tools/design); this code cuts the lights out of the second one. */
 #pragma once
+#include "../common/SwtdPicture.h"
 #include "PluginProcessor.h"
 #include "Pictures.h"
 #include "SwtdKofi.h"
@@ -136,5 +137,6 @@ private:
     std::unique_ptr<swtd::Tips> tips; std::unique_ptr<swtd::ValueEntry> values; std::unique_ptr<welcome::Card> card;
     double wanted() const;
     GuitarProcessor &proc; bool ready = false; double nearBefore = 0;
+    swtd::SoftWindow softWindow { *this };      /* Windows: drawn in software (SwtdPicture.h) */
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GuitarEditor)
 };
