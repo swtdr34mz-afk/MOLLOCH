@@ -1,4 +1,5 @@
 /* the plugin without a DAW: start values, tuning, every way of playing, the low keys, bound notes, patterns in time, wild playing, the state; the panel as a picture */
+#include "mpe_ear_test.h"
 #include "../src/PluginEditor.h"
 #include "../src/UserPresets.h"
 #include "../src/WindowSize.h"
@@ -171,6 +172,10 @@ int main(int argc, char **argv)
       watch(.8, one({ MM::channelPressureChange(3, 0) })); watch(.3, {}); ok(up[1] < .5, "and stands still again: " + say());
       watch(1.5, one({ MM::channelPressureChange(1, 120) })); ok(up[0] > 25 && up[1] > 25, "pressure for the whole keyboard rocks both: " + say());
       set(MPE, 0); fresh(); plain(); set(VIB, 0); watch(.8, one({ on(57, .8f), on(64, .8f) })); watch(1.5, one({ MM::channelPressureChange(1, 120) })); ok(up[0] > 25 && up[1] > 25, "without MPE all strings rock: " + say()); run(.5, one({ MM::channelPressureChange(1, 0), off(57), off(64) })); fresh(); plain(); }
+    /* an MPE keyboard is noticed by itself */
+    mpeEarTest<GuitarProcessor>(MPE, { 57, 64, 69, 60 },
+        [](GuitarProcessor &q, int n) { auto &k = q.band->key[n]; if (!k.down || k.str < 0) return 99.; auto &w = q.band->g[0].now(k.str); return w.on ? (double)q.band->g[0].bendNow[w.ch] : 99.; },
+        [](GuitarProcessor &q, int n) { auto &k = q.band->key[n]; return k.down && k.str >= 0 ? (double)q.band->shown[k.str].fret : -1.; }, ok);
     /* the knobs that change the drive keep the loudness together */
     for (int q : { DRIVE, TONE, MUTE }) { juce::String line; double lo = 99, hi = -99; for (float v = 0; v < 1.01f; v += .2f) { fresh(); plain(); set(q, v); if (q == MUTE) p.ask(1); run(.05, {}); juce::MidiBuffer ch; for (int n : { 45, 52, 57, 61, 64 }) ch.addEvent(on(n, .8f), 0); run(3, ch); const double l = rms(0, 1); lo = juce::jmin(lo, l); hi = juce::jmax(hi, l); line << " " << juce::String(l, 1); } const double most = q == MUTE ? 16 : 5.5; ok(hi - lo < most, juce::String("loudness over ") + DEF[q].name + ":" + line); }
     { juce::String line; double lo = 99, hi = -99; fresh(); plain(); for (int z = 0; z < 8; z++) { juce::MidiBuffer ch, no; for (int n : { 45, 52, 57, 61, 64 }) { ch.addEvent(on(n, .8f), 0); no.addEvent(off(n), 0); } run(1, ch); const double l = rms(0, 1); lo = juce::jmin(lo, l); hi = juce::jmax(hi, l); line << " " << juce::String(l, 1); run(.6, no); } ok(hi - lo < 2.5, "the same chord again and again:" + line); }

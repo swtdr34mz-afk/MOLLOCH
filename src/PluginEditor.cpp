@@ -348,6 +348,7 @@ void Help::paint(juce::Graphics &g)
 void Coffee::paint(juce::Graphics &g) { swtd::KofiButton::paint(g); }
 void Panel::tick(float dt)
 {
+    if (proc.ear.tell.exchange(false)) { proc.param(MPE)->setValueNotifyingHost(1.0f); say("MPE   ON"); }      /* an MPE keyboard was noticed */
     stage.step(dt); for (auto *k : pads) k->tick(dt); for (auto *k : lamps) k->tick(dt); for (auto *k : words) k->tick(); steps.tick();
     for (auto *c : controls) { auto *p = proc.param(c->param); if (std::abs(p->getValue() - c->drawn) > 1e-5f) { c->repaint(); if (c->param == shown) repaint(DISPLAY); } else if (proc.midiLearn.isLearning(p->getParameterIndex())) c->repaint(); }
     if (note.isNotEmpty() && juce::Time::getMillisecondCounterHiRes() > noteEnd) { note = {}; repaint(DISPLAY); }

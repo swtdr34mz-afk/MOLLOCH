@@ -49,6 +49,11 @@ struct Band {
     void wheelBend(float x) { if (pattern()) { bendForce = x; x = 0; } else bendForce = 0; for (auto &q : g) for (int c = 0; c < 2; c++) q.bend[c] = 2 * x; }
     void bend(int ch, float x) { for (auto &q : g) q.bend[ch] = x; }
     /* MPE: a key pressed harder rocks its own string; the first bit of the way is only a finger that lies on the key */
+    void fingerOn(int n, int ch)      /* the key n, which is down, is played on this channel: so are its string and what is still on its way there */
+    {
+        for (int i = 0; i < nf; i++) if (fresh[i].note == n) fresh[i].ch = ch; auto &q = key[n]; if (!q.down) return; q.ch = ch; const int s = q.str; if (s < 0) return;
+        for (auto &o : g) o.now(s).ch = ch; if (trem[s].on) trem[s].ch = ch; for (int i = 0; i < na; i++) if (acts[i].str == s && acts[i].what <= GLIDE) acts[i].ch = ch;
+    }
     void pressAt(int ch, float x) { for (auto &q : g) q.pdTo[ch] = .48f * std::max(0.f, (x - .06f) / .94f); }
     void bendAt(int ch) { for (auto &q : g) { q.bendNow[ch] = q.bend[ch]; q.press[ch].still((int)(SR * .10)); } }      /* a new note starts where its finger already is */
     void idleStep() { now += Q; for (auto &q : shown) { q.loud = 0; q.fret = -1; } if (!pattern()) lampStep = -1; lampSlot = k.slotNow; }

@@ -42,7 +42,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout GuitarProcessor::layout()
 GuitarProcessor::GuitarProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)), apvts(*this, nullptr, "MOLLOCH", layout())
 {
-    for (int p = 0; p < NPARAM; p++) { params[p] = apvts.getParameter(DEF[p].id); raw[p] = apvts.getRawParameterValue(DEF[p].id); }
+    for (int p = 0; p < NPARAM; p++) { params[p] = apvts.getParameter(DEF[p].id); raw[p] = apvts.getRawParameterValue(DEF[p].id); } apvts.addParameterListener("mpe", &ear);
     band = std::make_unique<ml::Band>(); clicks.ensureSize(2048); clicked.ensureSize(2048); strokes->need();
 }
 bool GuitarProcessor::isBusesLayoutSupported(const BusesLayout &l) const { auto o = l.getMainOutputChannelSet(); return o == juce::AudioChannelSet::mono() || o == juce::AudioChannelSet::stereo(); }
@@ -57,7 +57,7 @@ void GuitarProcessor::prepareToPlay(double sr, int)
 void GuitarProcessor::controls()
 {
     auto &k = band->k; k.tone = value(TONE); k.decay = 1 - value(MUTE); k.fret = value(FRET); k.noise = value(NOISE); k.vib = value(VIB); k.human = value(HUMAN); k.swing = value(SWING); k.drive = value(DRIVE); k.shade = value(SHADE); k.bass = value(BASS); k.mid = value(MID); k.treble = value(TREBLE); k.delay = value(DELAY); k.repeats = value(REPEATS); k.hall = value(HALL); k.plate = value(DECAY); k.echoBeats = ECHOES[choice(ECHO)].beats; k.swayRate = swayHz(value(RATE)); k.swayBeats = value(SYNC) > .5f ? SWAYS[swayBeat(value(RATE))].beats : 0; k.swayDepth = value(DEPTH); k.swayWave = choice(WAVE); k.swayMono = value(MONO) > .5f;
-    for (int i = 0; i < 4; i++) k.slot[i] = choice(S1 + i); k.shape = choice(SHAPE); k.speed = choice(SPEED); k.twice = value(TWICE) > .5f; k.solo = value(SOLO) > .5f; k.spread = value(SPREAD) > .5f; k.slide = value(SLIDE) > .5f; k.hold = value(HOLD) > .5f; k.mpe = value(MPE) > .5f; if (const bool on = value(PATTERN) > .5f; on != k.pattern) { k.pattern = on; band->patternSwitched(); }
+    for (int i = 0; i < 4; i++) k.slot[i] = choice(S1 + i); k.shape = choice(SHAPE); k.speed = choice(SPEED); k.twice = value(TWICE) > .5f; k.solo = value(SOLO) > .5f; k.spread = value(SPREAD) > .5f; k.slide = value(SLIDE) > .5f; k.hold = value(HOLD) > .5f; k.mpe = mpe(); if (const bool on = value(PATTERN) > .5f; on != k.pattern) { k.pattern = on; band->patternSwitched(); }
     const int a = WAYS[choice(ART)], s = choice(SLOT), aa = artAsk.exchange(-1), sa = slotAsk.exchange(-1); if (a != artWas) { artWas = a; band->playAs(a); } if (aa >= 0) band->playAs(aa); const int pk = choice(PICKUP), pa = pickAsk.exchange(-1); if (pk != pickWas) { pickWas = pk; band->pickAs(pk); } if (pa >= 0) band->pickAs(pa); if (s != slotWas) { slotWas = s; k.slotNow = s; } if (sa >= 0) k.slotNow = sa; band->bpm = bpm; band->knobs();
 }
 /* 64 more samples of the guitarists */
@@ -68,9 +68,14 @@ void GuitarProcessor::more()
     for (int i = 0; i < ml::Q; i++) { const auto k = (size_t)((wrote + i) & (RING - 1)); ring[0][k] = L[i] * LEVEL; ring[1][k] = R[i] * LEVEL; if (!std::isfinite(L[i]) || !std::isfinite(R[i])) { ring[0][k] = ring[1][k] = 0; asleep = -1; } }
     wrote += ml::Q; if (asleep < 0) { band->prepare(&strokes->tank); asleep = 0; }
 }
+/* an MPE keyboard was noticed while MPE was off: every finger that is down gets its own string, and its bend with it */
+void GuitarProcessor::mpeFound()
+{
+    if (!made) return; auto &b = *band; b.wheelBend(0); b.press = 0; for (int c = 2; c < 17; c++) { b.bend(c, 48 * ear.bend[c]); if (ear.note[c] >= 0) b.fingerOn(ear.note[c], c); }
+}
 void GuitarProcessor::handle(const juce::MidiMessage &m)
 {
-    if (!made) return; auto &b = *band; const int ch = juce::jlimit(1, 16, m.getChannel()); const bool own = value(MPE) > .5f && ch > 1;
+    if (!made) return; auto &b = *band; const int ch = juce::jlimit(1, 16, m.getChannel()); const bool own = mpe() && ch > 1;
     auto lamp = [&](int n, bool d) { if (n == ml::K_SCRAPE) n = ml::K_SCRATCH; const int at = n >= ml::K_OPEN && n < ml::K_END ? n - ml::K_OPEN : n >= ml::K_PAT && n < ml::K_PAT + 4 ? 12 + n - ml::K_PAT : -1; if (at >= 0) { const int bit = 1 << at; lowKeys = d ? lowKeys | bit : lowKeys & ~bit; } };
     if (m.isNoteOn()) { const int n = m.getNoteNumber(); if (tuning.skips(n)) return; asleep = 0; if (own) b.bendAt(ch); b.on(n, m.getFloatVelocity(), own ? ch : 1); lamp(n, true); }
     else if (m.isNoteOff()) { b.off(m.getNoteNumber()); lamp(m.getNoteNumber(), false); }
@@ -91,8 +96,8 @@ void GuitarProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuff
             else { const auto k = (juce::int64)readAt; while (wrote <= k + TAP) more(); const double f = (readAt - (double)k) * PHASE; const int p = (int)f; const float w = (float)(f - p); const float *a = &sincs[(size_t)(p * TAP)], *b = p < PHASE ? a + TAP : a; x = y = 0; for (int t = 0; t < TAP; t++) { const float c = a[t] + w * (b[t] - a[t]); const auto q = (size_t)((k + t) & (RING - 1)); x += c * ring[0][q]; y += c * ring[1][q]; } readAt += stepBy; }
             vol += (to - vol) * kv; x *= vol; y *= vol; guard.run(x, y); auto safe = [](float v) { return v > .9f ? .9f + .07f * std::tanh((v - .9f) / .07f) : v < -.9f ? -.9f + .07f * std::tanh((v + .9f) / .07f) : v; }; x = safe(x); y = safe(y); if (r != nullptr) { l[i] = x; r[i] = y; } else l[i] = .5f * (x + y); } };
     clicked.clear(); { const juce::SpinLock::ScopedTryLockType t(clickLock); if (t.isLocked()) clicked.swapWith(clicks); } for (const auto meta : clicked) handle(meta.getMessage());
-    int pos = 0; for (const auto meta : midi) { const int at = juce::jlimit(0, n, meta.samplePosition); if (at > pos) { out(pos, at); pos = at; } if (meta.numBytes > 3) continue; const auto m = meta.getMessage(); if (m.isNoteOn() && m.getNoteNumber() < ml::K_END && value(LOWKEYS) < .5f) continue;      /* LOW KEYS off: everything below the low C belongs to the player (letting go still counts, nothing hangs) */
-        if (!midiLearn.handle(m, *this, value(MPE) > .5f && m.getChannel() > 1)) handle(m); }
+    int pos = 0; for (const auto meta : midi) { const int at = juce::jlimit(0, n, meta.samplePosition); if (at > pos) { out(pos, at); pos = at; } if (meta.numBytes > 3) continue; const auto m = meta.getMessage(); if (ear.hear(m, value(MPE) > .5f)) mpeFound(); if (m.isNoteOn() && m.getNoteNumber() < ml::K_END && value(LOWKEYS) < .5f) continue;      /* LOW KEYS off: everything below the low C belongs to the player (letting go still counts, nothing hangs) */
+        if (!midiLearn.handle(m, *this, mpe() && m.getChannel() > 1)) handle(m); }
     if (pos < n) out(pos, n); for (int ch = 2; ch < buf.getNumChannels(); ch++) buf.clear(ch, 0, n);
 }
 void GuitarProcessor::setCurrentProgram(int i)
@@ -103,12 +108,12 @@ void GuitarProcessor::setCurrentProgram(int i)
 }
 void GuitarProcessor::getStateInformation(juce::MemoryBlock &dest)
 {
-    auto st = apvts.copyState(); st.setProperty("uiScale", uiScale, nullptr); st.setProperty("program", program.load(), nullptr); st.setProperty("user", userName(), nullptr); midiLearn.save(st, *this);
+    auto st = apvts.copyState(); st.setProperty("uiScale", uiScale, nullptr); st.setProperty("program", program.load(), nullptr); st.setProperty("user", userName(), nullptr); st.setProperty("mpeEar", ear.willing(), nullptr); if (ear.tell) if (auto q = st.getChildWithProperty("id", "mpe"); q.isValid()) q.setProperty("value", 1.0f, nullptr); midiLearn.save(st, *this);
     if (auto x = st.createXml()) copyXmlToBinary(*x, dest);
 }
 void GuitarProcessor::setStateInformation(const void *data, int size)
 {
-    if (auto x = getXmlFromBinary(data, size)) if (x->hasTagName(apvts.state.getType())) { auto t = juce::ValueTree::fromXml(*x); uiScale = (double)t.getProperty("uiScale", 0.0); program = juce::jlimit(0, getNumPrograms() - 1, (int)t.getProperty("program", 0)); setUserName(t.getProperty("user", "").toString()); midiLearn.load(t, *this); apvts.replaceState(t); }
+    if (auto x = getXmlFromBinary(data, size)) if (x->hasTagName(apvts.state.getType())) { auto t = juce::ValueTree::fromXml(*x); uiScale = (double)t.getProperty("uiScale", 0.0); program = juce::jlimit(0, getNumPrograms() - 1, (int)t.getProperty("program", 0)); setUserName(t.getProperty("user", "").toString()); midiLearn.load(t, *this); ear.begin(); apvts.replaceState(t); ear.end((bool)t.getProperty("mpeEar", false)); }
 }
 juce::AudioProcessorEditor *GuitarProcessor::createEditor() { return new GuitarEditor(*this); }
 juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter() { return new GuitarProcessor(); }
