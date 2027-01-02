@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.5
 <!-- no-announce -->
 - MPE switches itself on when an MPE keyboard plays (Osmose, Seaboard and others). Before, the finger stood still on the string until you clicked the MPE lamp. Click the lamp to switch it off, then it stays off
 - Projects you saved before keep MPE as it was: click the lamp there
