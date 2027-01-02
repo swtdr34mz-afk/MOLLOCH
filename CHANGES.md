@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- With MPE a key pressed harder (Osmose, Seaboard) rocks only its own string. Before, all strings rocked together
 
 ## 1.3
 - Dead notes are gone: on the neck pickup two soft strokes (A and G#, and the notes beside them) broke off after a moment, as if they were muted. They ring now

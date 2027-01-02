@@ -75,6 +75,7 @@ void GuitarProcessor::handle(const juce::MidiMessage &m)
     if (m.isNoteOn()) { const int n = m.getNoteNumber(); if (tuning.skips(n)) return; asleep = 0; if (own) b.bendAt(ch); b.on(n, m.getFloatVelocity(), own ? ch : 1); lamp(n, true); }
     else if (m.isNoteOff()) { b.off(m.getNoteNumber()); lamp(m.getNoteNumber(), false); }
     else if (m.isPitchWheel()) { const float x = (float)(m.getPitchWheelValue() - 8192) / 8192.f; if (own) b.bend(ch, 48 * x); else b.wheelBend(x); }
+    else if (own && m.isChannelPressure()) b.pressAt(ch, (float)m.getChannelPressureValue() / 127.f); else if (own && m.isAftertouch()) b.pressAt(ch, (float)m.getAfterTouchValue() / 127.f);
     else if (m.isChannelPressure()) b.press = (float)m.getChannelPressureValue() / 127.f; else if (m.isAftertouch()) b.press = (float)m.getAfterTouchValue() / 127.f;
     else if (m.isAllSoundOff() || m.isAllNotesOff()) { b.quiet(); lowKeys = 0; }
     else if (m.isController()) { const float x = (float)m.getControllerValue() / 127.f; switch (m.getControllerNumber()) { case 1: b.wheel = x; break; case 64: b.pedal(x >= .5f); break; case 65: case 68: b.slide = x >= .5f; lamp(ml::K_SLIDE, x >= .5f); break;      /* a foot switch for portamento or legato */ default: break; } }

@@ -25,10 +25,10 @@ struct Band {
     {
         tank = t; for (int i = 0; i < 2; i++) { g[i].prepare(t, 1234u + 777u * (unsigned)i); front[i].prepare(); shade[i].prepare(); for (int s = 0; s <= NS; s++) { lone[i][s].prepare(); rings[i][s] = 0; } amp[i].prepare(i ? 1.05f : .97f); } behind.prepare(); sway.prepare(); body[0].set(Biq::LOW, 210, 2.2); body[1].set(Biq::BELL, 420, 3, 9); for (auto &b : body) b.clear(); r.s = 99; na = nf = 0; now = 0; scratched = togAt = gripAt = struck = landAt = -100000; lastAt = 0; ntog = 0; boxed = -1; scratchDown = false; quiet(); knobs(true);
     }
-    void quiet() { for (auto &q : key) q = Key(); for (auto &q : trem) q.on = false; for (auto &q : g) { q.hush(); q.vdTo = 0; } na = nf = 0; nchord = 0; playing = false; stepAt = -1; lampStep = -1; foot = slide = ring = false; lowHeld = patHeld = -1; lastKey = -1; }
+    void quiet() { for (auto &q : key) q = Key(); for (auto &q : trem) q.on = false; for (auto &q : g) { q.hush(); q.vdTo = 0; std::fill(q.pdTo, q.pdTo + 17, 0.f); } na = nf = 0; nchord = 0; playing = false; stepAt = -1; lampStep = -1; foot = slide = ring = false; lowHeld = patHeld = -1; lastKey = -1; }
     void knobs(bool all = false)
     {
-        (void)all; for (int i = 0; i < 2; i++) { g[i].pickup = pickNow; g[i].decay = k.decay; g[i].noise = k.noise; if (std::fabs(front[i].tone - k.tone) > .001f) front[i].knob(k.tone); front[i].drive(k.drive); shade[i].set(k.shade, k.drive); if (shareTo > 0 || share > 0) for (auto &q : lone[i]) { if (std::fabs(q.tone - k.tone) > .001f) q.knob(k.tone); q.drive(k.drive); } amp[i].gain(k.gain - .027f * std::min(1.f, 2 * k.drive)); amp[i].m0 *= Front::loud(k.drive); amp[i].stack(k.bass, k.mid, k.treble); g[i].vdTo = std::max(std::min(1.f, std::max(wheel, press)) * .48f, k.vib * .40f); } behind.plate(k.plate); behind.echo(60 / bpm * k.echoBeats); sway.set(k.swayBeats > 0 ? (float)(bpm / 60) / k.swayBeats : k.swayRate, k.swayDepth, k.swayWave, k.swayMono); if (!k.spread) for (auto &q : g) std::fill(q.panTo, q.panTo + NS, 0.f); if (boxed != (int)k.twice) { boxed = k.twice; amp[1].box(k.twice ? 1.05f : .97f); }
+        (void)all; for (int i = 0; i < 2; i++) { g[i].pickup = pickNow; g[i].decay = k.decay; g[i].noise = k.noise; if (std::fabs(front[i].tone - k.tone) > .001f) front[i].knob(k.tone); front[i].drive(k.drive); shade[i].set(k.shade, k.drive); if (shareTo > 0 || share > 0) for (auto &q : lone[i]) { if (std::fabs(q.tone - k.tone) > .001f) q.knob(k.tone); q.drive(k.drive); } amp[i].gain(k.gain - .027f * std::min(1.f, 2 * k.drive)); amp[i].m0 *= Front::loud(k.drive); amp[i].stack(k.bass, k.mid, k.treble); g[i].vdTo = std::max(std::min(1.f, std::max(wheel, press)) * .48f, k.vib * .40f); } behind.plate(k.plate); behind.echo(60 / bpm * k.echoBeats); sway.set(k.swayBeats > 0 ? (float)(bpm / 60) / k.swayBeats : k.swayRate, k.swayDepth, k.swayWave, k.swayMono); if (!k.mpe) for (auto &q : g) std::fill(q.pdTo, q.pdTo + 17, 0.f); if (!k.spread) for (auto &q : g) std::fill(q.panTo, q.panTo + NS, 0.f); if (boxed != (int)k.twice) { boxed = k.twice; amp[1].box(k.twice ? 1.05f : .97f); }
     }
     /* a share for each string alone, from the middle of DRIVE on; one note alone sounds as it always did, and a chord as loud as before */
     void apart()
@@ -48,7 +48,9 @@ struct Band {
     /* the pitch wheel bends; while the hand strums it is how hard it hits */
     void wheelBend(float x) { if (pattern()) { bendForce = x; x = 0; } else bendForce = 0; for (auto &q : g) for (int c = 0; c < 2; c++) q.bend[c] = 2 * x; }
     void bend(int ch, float x) { for (auto &q : g) q.bend[ch] = x; }
-    void bendAt(int ch) { for (auto &q : g) q.bendNow[ch] = q.bend[ch]; }      /* a new note starts where its finger already is */
+    /* MPE: a key pressed harder rocks its own string; the first bit of the way is only a finger that lies on the key */
+    void pressAt(int ch, float x) { for (auto &q : g) q.pdTo[ch] = .48f * std::max(0.f, (x - .06f) / .94f); }
+    void bendAt(int ch) { for (auto &q : g) { q.bendNow[ch] = q.bend[ch]; q.press[ch].still((int)(SR * .10)); } }      /* a new note starts where its finger already is */
     void idleStep() { now += Q; for (auto &q : shown) { q.loud = 0; q.fret = -1; } if (!pattern()) lampStep = -1; lampSlot = k.slotNow; }
     double tuned(int n) const { return n + (semis ? semis[n & 127] : 0.); }
     void act(int who, double delayMs, int what, int str, double note = 0, float vel = 0, int art = 0, double from = 0, int ch = 1)
