@@ -3,6 +3,11 @@
 ## Unreleased
 - Windows: the window needs less processor while knobs move <!-- no-announce -->
 
+## 1.5
+<!-- no-announce -->
+- MPE switches itself on when an MPE keyboard plays (Osmose, Seaboard and others). Before, the finger stood still on the string until you clicked the MPE lamp. Click the lamp to switch it off, then it stays off
+- Projects you saved before keep MPE as it was: click the lamp there
+
 ## 1.4
 - With MPE a key pressed harder (Osmose, Seaboard) rocks only its own string. Before, all strings rocked together
 
