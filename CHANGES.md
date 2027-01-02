@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.4
 - With MPE a key pressed harder (Osmose, Seaboard) rocks only its own string. Before, all strings rocked together
 
 ## 1.3
