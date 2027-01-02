@@ -6,6 +6,7 @@
 #include "Strokes.h"
 #include "guard.h"
 #include "SwtdMidiLearn.h"
+#include "MpeEar.h"
 #include "SwtdTuning.h"
 
 namespace mlp {
@@ -50,6 +51,7 @@ public:
     swtd::MidiLearn midiLearn;
     swtd::MidiLearn &getMidiLearn() override { return midiLearn; }
     GuitarProcessor();
+    ~GuitarProcessor() override { apvts.removeParameterListener("mpe", &ear); }
     void prepareToPlay(double, int) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout &) const override;
@@ -77,6 +79,7 @@ public:
     void ask(int art) { artAsk = art; } void askSlot(int s) { slotAsk = s; } void askPick(int k) { pickAsk = k; }
     void fromPanel(const juce::MidiMessage &m) { const juce::SpinLock::ScopedLockType l(clickLock); clicks.addEvent(m, 0); }      /* a low key, clicked */
     bool loaded() const { return strokes->ready(); }
+    swtd::MpeEar ear; bool mpe() const { return value(mlp::MPE) > .5f || ear.found; }      /* the lamp, or an MPE keyboard that was noticed */
     juce::String userName() const { const juce::ScopedLock l(nameLock); return user; }
     void setUserName(const juce::String &n) { const juce::ScopedLock l(nameLock); user = n; }
     float passed() const { return guard.g; }      /* what the guard lets through, 1: everything */
@@ -88,7 +91,7 @@ public:
 private:
     swtd::Tuning tuning;                                                /* M1CR0 or another MTS-ESP master sets the scale */
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
-    void handle(const juce::MidiMessage &); void more(); void controls();
+    void handle(const juce::MidiMessage &); void mpeFound(); void more(); void controls();
     bool made = false; ss::Guard guard; int artWas = -1, slotWas = -1, pickWas = -1, asleep = 1 << 20; std::atomic<int> artAsk { -1 }, slotAsk { -1 }, pickAsk { -1 };
     /* the guitarists play at 48 kHz; what the host wants is read from their sound with a 32 point filter */
     std::vector<float> ring[2]; juce::int64 wrote = 0; double readAt = 0, stepBy = 1; std::vector<float> sincs; bool same = true; double ppq0 = 0, read0 = 0; bool rolling = false; double bpm = 120;
