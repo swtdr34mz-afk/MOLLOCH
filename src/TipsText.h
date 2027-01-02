@@ -41,7 +41,7 @@ static const swtd::TipText kTips[] = {
     { "LOW KEYS", u8"On: the keys below C1 change the hand and start patterns. Off: the guitar ignores them, so they are free for your own triggers. The buttons on the panel still work." },
     { "HOLD", u8"A pattern goes on when you let go of the keys. The next key you strike makes the next chord: a key you still hold stays in it, everything else is gone. The sustain pedal does the same while it is down. Click again to stop, or stop the song." },
     { "SPREAD", u8"The notes of a chord stand side by side from left to right, each with its own echo. A note on its own stays in the middle." },
-    { "MPE", u8"Every finger bends its own string. Set your keyboard's bend range to 48. (A running pattern stays straight.) Off: one bend of 2 for all." },
+    { "MPE", u8"Every finger bends its own string, and a key pressed harder rocks it. Set your keyboard's bend range to 48. (A running pattern stays straight.) Off: one bend of 2 for all." },
     { "SLIDE", u8"Play a note, hold F0, play the next one: the finger slides there on the same string, fret by fret, without a new pick, however fast you go on. A chord slides to the next chord. With the sustain pedal down the chord rings on, and the slide moves over it. A click leaves it on; right click: a button or a pedal of your keyboard." },
     { "RING", u8"Hold F#0: everything rings on when you let go, as with the sustain pedal." },
     { "STOP", u8"G0: the hand stops all strings, on the spot." },
